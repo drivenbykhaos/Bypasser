@@ -36,19 +36,79 @@ Build each OS on that OS (cross-building Windows/macOS from Linux isn't supporte
 - **Release:** push a tag such as `v0.1.0`. The workflow also creates a **draft** GitHub release with the installers
   attached; review it and publish when ready. Bump `version` in `apps/desktop/package.json` first.
 
-## Code signing (optional, recommended for distribution)
+## Code signing
 
-Without signing, the installers work but Windows SmartScreen and macOS Gatekeeper warn users ("unknown publisher" /
-"can't be opened"). To sign, add these repository secrets (Settings → Secrets and variables → Actions):
+Unsigned installers work, but users see warnings: Windows SmartScreen says "unknown publisher", and macOS
+Gatekeeper refuses to open the app. Signing is configured entirely through environment variables, read by
+`apps/desktop/src/signing.cjs`. Certificates and keys never go in the repo.
 
-| Secret | Used for |
-| --- | --- |
-| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Windows code-signing certificate (.pfx, base64 or URL) and its password |
-| `CSC_LINK`, `CSC_KEY_PASSWORD` | macOS *Developer ID Application* certificate (.p12) and its password |
-| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarization |
+To see what a build would use (it prints variable names, never values):
 
-Unsigned macOS builds: right-click the app → **Open** the first time. Apple Silicon unsigned apps are ad-hoc signed
-by the build so they can still launch.
+```bash
+npm run signing:check -w @sentrix/desktop
+```
+
+A half-filled group (for example `APPLE_ID` without `APPLE_TEAM_ID`) **fails the build** with a list of what's
+missing, so a typo can't quietly produce an unsigned release.
+
+### Windows
+
+Choose **one** method:
+
+| Method | When | Set |
+| --- | --- | --- |
+| **Azure Trusted Signing** (recommended) | Cheapest current option, built for CI, no hardware token. Needs an Azure subscription and identity validation (organizations, and individuals in supported countries). | Secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` (an app registration with the *Trusted Signing Certificate Profile Signer* role). Variables `AZURE_SIGNING_ENDPOINT` (e.g. `https://eus.codesigning.azure.net`), `AZURE_SIGNING_ACCOUNT`, `AZURE_CERT_PROFILE`, `AZURE_PUBLISHER_NAME`. |
+| `.pfx` certificate file | You have an exportable OV certificate (older certificates). | Secrets `WIN_CSC_LINK` (base64 of the .pfx, or an https URL) and `WIN_CSC_KEY_PASSWORD`. |
+| Certificate store / hardware token | EV or HSM-backed certificates issued since June 2023 (these can't be exported, so sign on a machine that has the token). | `WIN_CERT_SHA1` = the certificate thumbprint, then `npm run dist:win -w @sentrix/desktop` locally. |
+
+`AZURE_PUBLISHER_NAME` must be **exactly** the certificate's subject common name. It is written into
+`app-update.yml`, and the auto-updater refuses an update that wasn't signed by that publisher. With a .pfx or
+store certificate, electron-builder reads the name from the certificate itself. The executables, the installer
+and the uninstaller are all signed and timestamped (SHA-256).
+
+### macOS
+
+1. Join the Apple Developer Program. Create a **Developer ID Application** certificate and export it from
+   Keychain Access as `.p12`.
+2. Add the secrets `CSC_LINK` (base64 of the .p12: `base64 -i cert.p12 | pbcopy`) and `CSC_KEY_PASSWORD`.
+3. Notarization. Choose one:
+   - **App Store Connect API key** (recommended): in App Store Connect → Users and Access → Integrations →
+     Keys, create a key with the *Developer* role. Add the secrets `APPLE_API_KEY_P8` (the full text of
+     `AuthKey_XXXX.p8`), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. CI writes the key to a temporary file.
+   - **Apple ID**: add the secrets `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` (from appleid.apple.com) and
+     `APPLE_TEAM_ID`.
+
+Locally you can instead set `CSC_NAME` (an identity in your keychain) and `APPLE_KEYCHAIN_PROFILE` (from
+`xcrun notarytool store-credentials`).
+
+Builds use the hardened runtime with minimal entitlements. Notarized apps have the ticket stapled, so they open
+offline. Signing is also what makes **macOS auto-update** work.
+
+### Linux
+
+AppImage and `.deb` files have no OS-level code signing. Instead, every release includes `SHA256SUMS`. If you add
+the secrets `SIGNING_GPG_KEY` (an ASCII-armored private key, ideally a dedicated signing subkey) and
+`SIGNING_GPG_PASSPHRASE`, CI also publishes `SHA256SUMS.asc` and the public key `sentrix-signing-key.asc`.
+Users can then check a download:
+
+```bash
+gpg --import sentrix-signing-key.asc && gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS
+```
+
+(Auto-updates are separately verified against the SHA-512 in `latest-linux.yml`.)
+
+### In CI
+
+- Each secret is passed only to the runner for its own OS. This matters because electron-builder would
+  otherwise try the macOS `CSC_LINK` on Windows.
+- When signing is configured, the job checks the result: `Get-AuthenticodeSignature` on Windows, and
+  `codesign --verify`, `spctl --assess` and `stapler validate` on macOS. The job fails if any file isn't validly
+  signed or notarized.
+- Set the repository variable `SENTRIX_REQUIRE_SIGNING=1` once signing works. Tag builds then fail rather
+  than publish unsigned Windows or macOS installers. Manual runs ignore it, so you can still make test builds.
+
+Without signing: on macOS, right-click the app → **Open** the first time. Apple Silicon builds are ad-hoc signed
+so they can still launch, but they can't auto-update.
 
 ## What's inside, and hardening
 

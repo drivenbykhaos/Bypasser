@@ -9,6 +9,7 @@
     "start": "node build.mjs && electron .",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
+    "signing:check": "node scripts/signing-check.cjs",
     "predist": "npm run build -w @sentrix/web",
     "dist": "node build.mjs && electron-builder --config electron-builder.config.cjs --publish never",
     "dist:linux": "npm run predist && node build.mjs && electron-builder --config electron-builder.config.cjs --publish never --linux",

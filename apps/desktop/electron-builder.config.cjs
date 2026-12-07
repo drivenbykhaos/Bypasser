@@ -2,10 +2,12 @@
 //   npm run dist:linux -w @sentrix/desktop   (AppImage + .deb)
 //   npm run dist:win   -w @sentrix/desktop   (NSIS installer; build on Windows)
 //   npm run dist:mac   -w @sentrix/desktop   (DMG + ZIP; build on macOS)
-// Signing is optional and read from environment variables. Auto-update source: see src/feed.cjs.
+// Code signing comes from environment variables only: see src/signing.cjs. Auto-update source: src/feed.cjs.
 const { updateFeed } = require("./src/feed.cjs");
+const { signingConfig } = require("./src/signing.cjs");
 
 const feed = updateFeed(process.env);
+const signing = signingConfig(process.env);
 
 /** @type {import("electron-builder").Configuration} */
 module.exports = {
@@ -46,7 +48,8 @@ module.exports = {
         ]
       }
     ],
-    "icon": "build-resources/icon.png"
+    "icon": "build-resources/icon.png",
+    ...signing.win
   },
   "nsis": {
     "oneClick": false,
@@ -83,6 +86,7 @@ module.exports = {
     "gatekeeperAssess": false,
     "entitlements": "build-resources/entitlements.mac.plist",
     "entitlementsInherit": "build-resources/entitlements.mac.plist",
+    ...signing.mac,
     "extendInfo": {
       "NSHighResolutionCapable": true,
       "LSApplicationCategoryType": "public.app-category.education"
