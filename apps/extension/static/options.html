@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sentrix extension settings</title><link rel="stylesheet" href="ui.css"></head>
+<body><main style="max-width:640px;margin:32px auto;padding:0 16px;display:grid;gap:16px">
+  <header><h1>Sentrix for your browser</h1><p class="muted">Write and Translate on the sites you use. Sentrix never runs on Bluebook, lockdown browsers or proctored exams, and never submits anything for you.</p></header>
+  <section class="card" aria-labelledby="pair-h">
+    <h2 id="pair-h">Pair with Sentrix</h2>
+    <p class="muted">In Sentrix open Command Center → Browser extension → Create token, then paste it here. The token stays in this extension’s storage and is only sent to your Sentrix server.</p>
+    <label for="server">Sentrix server</label><input id="server" placeholder="http://127.0.0.1:8787" autocomplete="off" spellcheck="false">
+    <label for="token">Pairing token</label><input id="token" type="password" placeholder="stx_…" autocomplete="off" spellcheck="false">
+    <div class="row"><button id="save">Save &amp; test</button><button id="unpair" class="ghost">Unpair</button><span id="status" role="status" class="muted"></span></div>
+  </section>
+  <section class="card" aria-labelledby="feat-h">
+    <h2 id="feat-h">Features</h2>
+    <label class="switch">Writing suggestions and Improve <input type="checkbox" id="write"></label>
+    <label class="switch">Translate selection <input type="checkbox" id="translate"></label>
+    <label for="lang">Translate into</label><select id="lang"></select>
+  </section>
+  <section class="card" aria-labelledby="sites-h">
+    <h2 id="sites-h">Turned off on these sites</h2>
+    <div class="row" style="margin-top:0"><input id="site" placeholder="example.com" aria-label="Site to turn off" style="flex:1"><button id="add" class="ghost">Add</button></div>
+    <div id="sites" aria-live="polite"></div>
+    <p class="muted">Always off (can’t be changed): <span id="excluded"></span></p>
+  </section>
+</main><script src="options.js"></script></body></html>

@@ -1,0 +1,23 @@
+:root { color-scheme: dark; --red: #8b0000; --ember: #ff6363; --gun: #717780; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: #f2f3f5;
+  background: radial-gradient(60% 40% at 50% 0%, rgba(139,0,0,.35), transparent 70%), #080808; }
+.card { border-radius: 22px; padding: 18px; border: 1px solid rgba(255,255,255,.12); background: rgba(16,16,18,.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 20px 40px -24px #000; backdrop-filter: blur(16px); }
+h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 0 0 10px; }
+.muted { color: #a8aeb6; font-size: 12.5px; } .ok { color: #4ade80; } .err { color: #ff8a8a; } .warn { color: #fbbf24; }
+label { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #a8aeb6; margin: 12px 0 6px; }
+input, select { width: 100%; padding: 9px 12px; border-radius: 14px; border: 1px solid rgba(113,119,128,.45); background: rgba(8,8,8,.6); color: #f2f3f5; font: inherit; }
+input:focus, select:focus { outline: none; border-color: rgba(255,99,99,.75); box-shadow: 0 0 0 3px rgba(139,0,0,.35); }
+button { font: inherit; cursor: pointer; border-radius: 999px; padding: 8px 16px; border: 1px solid rgba(255,255,255,.14); color: #fff;
+  background: linear-gradient(135deg, #a30d10, var(--red)); transition: filter .15s, transform .15s; }
+button:hover { filter: brightness(1.15); } button:active { transform: scale(.97); }
+button.ghost { background: rgba(255,255,255,.04); border-color: rgba(113,119,128,.5); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(113,119,128,.45); font-size: 12px; margin: 4px 4px 0 0; }
+.chip button { all: unset; cursor: pointer; color: #a8aeb6; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; text-transform: none; letter-spacing: 0; font-size: 14px; color: #f2f3f5; }
+.switch input { width: auto; accent-color: #8b0000; transform: scale(1.2); }
+a { color: var(--ember); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

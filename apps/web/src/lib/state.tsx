@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_SETTINGS, type ModelInfo, type SentrixMode, type Settings } from "@sentrix/shared";
+import { desktop } from "./desktop";
 import { api, errorMessage } from "./api";
 import { hexToRgb, inkFor } from "./color";
 
@@ -78,6 +79,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [refreshProviders]);
 
   useEffect(() => { load().catch(() => undefined); }, [load]);
+
+  // Desktop app: register the saved global shortcuts and expose the cleanup hook used on sleep/shutdown.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  useEffect(() => {
+    const d = desktop();
+    if (!d || !ready) return;
+    d.updateShortcuts(settings.shortcuts).catch(() => undefined);
+    d.setOpacity(settings.overlay.opacity).catch(() => undefined);
+    d.setAlwaysOnTop(settings.overlay.alwaysOnTop).catch(() => undefined);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!desktop()) return;
+    const w = window as unknown as { __sentrixCleanup?: (reason: "sleep" | "shutdown") => Promise<{ quit: boolean }> };
+    w.__sentrixCleanup = async (reason) => {
+      const c = settingsRef.current.cleanup;
+      const enabled = reason === "sleep" ? c.onSleep : c.onShutdown;
+      if (enabled && c.clearSessionData) await api.post("/api/session/cleanup").catch(() => undefined);
+      return { quit: reason === "shutdown" || enabled };
+    };
+    return () => { delete w.__sentrixCleanup; };
+  }, []);
 
   const updateSettings = useCallback(async (patch: Record<string, unknown>) => {
     try {

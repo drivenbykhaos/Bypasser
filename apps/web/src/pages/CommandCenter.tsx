@@ -249,7 +249,7 @@ function Extension() {
   const [fresh, setFresh] = useState<string | null>(null);
   return (<>
     <H sub="Pair the Sentrix extension so Write and Translate follow you on other sites. Sentrix never runs on Bluebook, lockdown browsers or proctored exams.">Browser extension</H>
-    <ol className="list-decimal space-y-1 pl-5 text-sm text-muted"><li>Load <code>apps/extension</code> as an unpacked extension (chrome://extensions → Developer mode).</li><li>Create a pairing token below and paste it into the extension’s options.</li></ol>
+    <ol className="list-decimal space-y-1 pl-5 text-sm text-muted"><li>Run <code>npm run build -w @sentrix/extension</code>, then load <code>apps/extension/dist</code> as an unpacked extension (chrome://extensions → Developer mode).</li><li>Create a pairing token below and paste it into the extension’s options.</li></ol>
     <div className="flex gap-2"><input aria-label="Token label" className="input" value={label} onChange={(e) => setLabel(e.target.value)} />
       <button className="btn-primary" onClick={async () => { const r = await api.post<{ token: string }>("/api/pairing", { label }); setFresh(r.token); tokens.reload(); }}>Create token</button></div>
     {fresh && <Notice tone="warn">Copy this token now — it won’t be shown again. <code className="break-all">{fresh}</code> <button className="btn-ghost py-0.5 text-xs" onClick={async () => { await copyText(fresh); toast("Copied", "success"); }}>Copy</button></Notice>}

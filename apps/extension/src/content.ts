@@ -1,0 +1,288 @@
+/**
+ * Content script: a selection toolbar (Translate / Check / Improve) and a checker for text fields.
+ * - Never runs on secure testing sites (manifest exclude_matches + runtime check) or sites you disabled.
+ * - Never reads password, payment or one-time-code fields, and never submits anything.
+ * - All server text is rendered with textContent (no HTML injection). UI lives in a closed shadow root.
+ */
+import { applyAt, hostOf, isExcludedUrl, isSensitiveField, isSiteDisabled, type ExtConfig } from "./lib";
+
+declare const __SX_SHADOW_MODE__: "open" | "closed";
+type Api = { ok: boolean; status: number; data?: any; error?: string };
+const api = (method: "GET" | "POST", path: string, body?: unknown) => chrome.runtime.sendMessage({ type: "api", method, path, body }) as Promise<Api>;
+
+interface Suggestion { kind: string; start: number; end: number; original: string; replacement: string; explanation: string }
+type Editable = HTMLTextAreaElement | HTMLInputElement | HTMLElement;
+
+const CSS = `
+:host { all: initial; }
+* { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.bar, .panel, .dot { position: fixed; z-index: 2147483647; }
+.bar { display: flex; gap: 4px; padding: 5px; border-radius: 999px; background: rgba(12,12,13,.92); border: 1px solid rgba(255,255,255,.14);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 30px -8px rgba(139,0,0,.8); backdrop-filter: blur(16px); animation: in .16s ease-out both; }
+.bar button, .btn { all: unset; cursor: pointer; padding: 6px 11px; border-radius: 999px; font-size: 12.5px; color: #f2f3f5; transition: background .15s, transform .15s; }
+.bar button:hover, .btn:hover { background: rgba(255,255,255,.1); }
+.bar button:focus-visible, .btn:focus-visible, .x:focus-visible, .dot:focus-visible { outline: 2px solid #ff6363; outline-offset: 2px; }
+.bar .brand { width: 22px; height: 22px; padding: 0; border-radius: 999px; background: radial-gradient(circle at 35% 30%, #d01418, #8b0000 60%, #2a0000); align-self: center; margin-left: 2px; }
+.panel { width: 360px; max-height: 420px; display: flex; flex-direction: column; border-radius: 20px; color: #f2f3f5; font-size: 13.5px; line-height: 1.5;
+  background: radial-gradient(70% 50% at 0% 0%, rgba(139,0,0,.35), transparent 70%), rgba(12,12,13,.96); border: 1px solid rgba(255,255,255,.14);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 24px 60px -16px rgba(0,0,0,.9), 0 0 40px -12px rgba(139,0,0,.7); animation: in .18s ease-out both; }
+.head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.08); font-weight: 600; }
+.head .t { flex: 1; } .x { all: unset; cursor: pointer; width: 24px; height: 24px; text-align: center; border-radius: 999px; color: #a8aeb6; }
+.x:hover { background: rgba(255,255,255,.1); color: #fff; }
+.body { overflow: auto; padding: 12px; } .muted { color: #a8aeb6; font-size: 12px; } .err { color: #ff8a8a; }
+.item { padding: 9px 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); margin-bottom: 8px; background: rgba(255,255,255,.03); }
+.del { color: #ff8a8a; text-decoration: line-through; } .add { color: #86efac; }
+.row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.primary { background: linear-gradient(135deg, #a30d10, #8b0000); border: 1px solid rgba(255,255,255,.14); }
+.primary:hover { filter: brightness(1.15); background: linear-gradient(135deg, #a30d10, #8b0000); }
+.ghost { border: 1px solid rgba(113,119,128,.5); }
+.dot { width: 26px; height: 26px; border-radius: 999px; cursor: pointer; border: 1px solid rgba(255,255,255,.25);
+  background: radial-gradient(circle at 35% 30%, #d01418, #8b0000 60%, #2a0000); box-shadow: 0 0 14px rgba(200,20,20,.7); animation: in .2s ease-out both; }
+.badge { display:inline-block; min-width: 16px; padding: 0 4px; border-radius: 999px; background: #d9dce0; color: #080808; font-size: 10px; font-weight: 700; text-align: center; }
+.loader { height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, #d01418, transparent); background-size: 200% 100%; animation: sh 1.1s linear infinite; }
+@keyframes sh { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+@keyframes in { from { opacity: 0; transform: translateY(4px) scale(.98) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+`;
+
+let cfg: ExtConfig | null = null;
+let host: HTMLDivElement, root: ShadowRoot;
+let bar: HTMLDivElement | null = null, panel: HTMLDivElement | null = null, dot: HTMLButtonElement | null = null;
+let activeField: Editable | null = null;
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) => {
+  const e = document.createElement(tag);
+  const { cls, ...rest } = props as any;
+  if (cls) e.className = cls;
+  Object.assign(e, rest);
+  for (const k of kids) e.append(k);
+  return e;
+};
+
+function mount() {
+  host = document.createElement("div");
+  host.setAttribute("data-sentrix", "");
+  root = host.attachShadow({ mode: __SX_SHADOW_MODE__ }); // "closed" in release builds
+  root.append(el("style", { textContent: CSS }));
+  document.documentElement.append(host);
+}
+
+// ---------- Selection context ----------
+interface SelCtx { text: string; rect: DOMRect; field: HTMLTextAreaElement | HTMLInputElement | null; range: Range | null; editable: boolean }
+function currentSelection(): SelCtx | null {
+  const a = document.activeElement;
+  if (a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && a.type === "text")) {
+    if (isSensitiveField(a) || a.selectionStart == null || a.selectionEnd == null || a.selectionStart === a.selectionEnd) return null;
+    return { text: a.value.slice(a.selectionStart, a.selectionEnd), rect: a.getBoundingClientRect(), field: a, range: null, editable: !a.readOnly && !a.disabled };
+  }
+  const s = window.getSelection();
+  if (!s || s.isCollapsed || !s.rangeCount) return null;
+  const range = s.getRangeAt(0);
+  const node = range.commonAncestorContainer instanceof Element ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+  if (node?.closest("[data-sentrix]")) return null;
+  const rect = range.getBoundingClientRect();
+  return { text: s.toString(), rect, field: null, range: range.cloneRange(), editable: !!node?.closest("[contenteditable=''],[contenteditable='true'],[contenteditable='plaintext-only']") };
+}
+
+function replaceSelection(ctx: SelCtx, text: string): boolean {
+  if (ctx.field) {
+    const f = ctx.field;
+    const start = f.value.indexOf(ctx.text);
+    if (start === -1) return false;
+    f.focus();
+    f.setRangeText(text, start, start + ctx.text.length, "end");
+    f.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+  if (ctx.range && ctx.editable) {
+    const s = window.getSelection();
+    s?.removeAllRanges(); s?.addRange(ctx.range);
+    // insertText keeps the editor's undo stack and works in most rich editors (Gmail, Outlook, Notion…).
+    return document.execCommand("insertText", false, text);
+  }
+  return false;
+}
+
+// ---------- UI ----------
+function hideBar() { bar?.remove(); bar = null; }
+function closePanel() { panel?.remove(); panel = null; }
+
+function place(node: HTMLElement, rect: DOMRect, w: number, h: number) {
+  const x = Math.min(Math.max(8, rect.left), window.innerWidth - w - 8);
+  const below = rect.bottom + 8 + h < window.innerHeight;
+  node.style.left = `${x}px`;
+  node.style.top = `${below ? rect.bottom + 8 : Math.max(8, rect.top - h - 8)}px`;
+}
+
+function showBar(ctx: SelCtx) {
+  hideBar();
+  const b = el("div", { cls: "bar", role: "toolbar", ariaLabel: "Sentrix" } as any);
+  b.append(el("span", { cls: "brand", title: "Sentrix", ariaHidden: "true" } as any));
+  if (cfg!.translateEnabled) b.append(el("button", { textContent: "Translate", onclick: () => runTranslate(ctx) }));
+  if (cfg!.writeEnabled) {
+    b.append(el("button", { textContent: "Check", onclick: () => runCheck(ctx.text, ctx.rect, ctx.editable ? { ctx } : null) }));
+    b.append(el("button", { textContent: "Improve", onclick: () => runImprove(ctx) }));
+  }
+  b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the page selection
+  root.append(b);
+  place(b, ctx.rect, 260, 40);
+  bar = b;
+}
+
+function openPanel(title: string, rect: DOMRect) {
+  hideBar(); closePanel();
+  const body = el("div", { cls: "body" }, el("div", { cls: "loader", role: "progressbar", ariaLabel: "Working" } as any));
+  const p = el("div", { cls: "panel", role: "dialog", ariaLabel: `Sentrix ${title}` } as any,
+    el("div", { cls: "head" }, el("span", { cls: "brand" }), el("span", { cls: "t", textContent: `Sentrix · ${title}` }), el("button", { cls: "x", textContent: "×", ariaLabel: "Close", onclick: closePanel } as any)),
+    body);
+  p.addEventListener("keydown", (e) => { if (e.key === "Escape") closePanel(); });
+  root.append(p);
+  place(p, rect, 360, 300);
+  panel = p;
+  return body;
+}
+const fail = (body: HTMLElement, msg?: string) => { body.replaceChildren(el("p", { cls: "err", textContent: msg ?? "Something went wrong." })); };
+const copyBtn = (text: string) => el("button", { cls: "btn ghost", textContent: "Copy", onclick: async (e: MouseEvent) => { await navigator.clipboard.writeText(text); (e.target as HTMLElement).textContent = "Copied"; } } as any);
+
+async function runTranslate(ctx: SelCtx) {
+  const body = openPanel("Translate", ctx.rect);
+  const r = await api("POST", "/api/translate", { text: ctx.text.slice(0, 30_000), source: "auto", target: cfg!.targetLanguage, style: "natural", explainPhrases: false });
+  if (!r.ok) return fail(body, r.error);
+  const d = r.data as { detectedSource: string; translation: string; uncertain: { phrase: string; note: string }[] };
+  body.replaceChildren(
+    el("div", { cls: "muted", textContent: `${d.detectedSource} → ${cfg!.targetLanguage}` }),
+    el("p", { textContent: d.translation, style: "margin:6px 0 0;white-space:pre-wrap" } as any),
+    ...(d.uncertain.length ? [el("div", { cls: "item", style: "margin-top:10px" } as any, el("div", { cls: "muted", textContent: "May be uncertain" }), ...d.uncertain.map((u) => el("div", {}, el("b", { textContent: u.phrase }), ` — ${u.note}`)))] : []),
+    el("div", { cls: "row" }, copyBtn(d.translation), ...(ctx.editable ? [el("button", { cls: "btn primary", textContent: "Replace selection", onclick: () => { if (!replaceSelection(ctx, d.translation)) fail(body, "Couldn’t replace here — use Copy instead."); else closePanel(); } })] : [])),
+  );
+}
+
+async function runImprove(ctx: SelCtx) {
+  const body = openPanel("Improve clarity", ctx.rect);
+  const r = await api("POST", "/api/write/rewrite", { text: ctx.text.slice(0, 30_000), action: "clarity" });
+  if (!r.ok) return fail(body, r.error);
+  const d = r.data as { text: string; changes?: string[]; meaningChanged?: boolean; meaningNote?: string };
+  body.replaceChildren(
+    el("p", { textContent: d.text, style: "margin:0;white-space:pre-wrap" } as any),
+    ...(d.meaningChanged ? [el("p", { cls: "err", textContent: `Check this: ${d.meaningNote ?? "the meaning may have changed."}` })] : []),
+    ...(d.changes?.length ? [el("ul", { style: "margin:8px 0 0;padding-left:18px;color:#a8aeb6;font-size:12px" } as any, ...d.changes.map((c) => el("li", { textContent: c })))] : []),
+    el("div", { cls: "row" }, copyBtn(d.text), ...(ctx.editable ? [el("button", { cls: "btn primary", textContent: "Replace selection", onclick: () => { if (!replaceSelection(ctx, d.text)) fail(body, "Couldn’t replace here — use Copy instead."); else closePanel(); } })] : [])),
+  );
+}
+
+/** Checks text with offline rules first, then AI. `target` enables Apply for editable selections/fields. */
+async function runCheck(text: string, rect: DOMRect, target: { ctx?: SelCtx; field?: Editable } | null) {
+  const body = openPanel("Check writing", rect);
+  const [local, ai] = await Promise.all([api("POST", "/api/write/local", { text }), api("POST", "/api/write/check", { text: text.slice(0, 20_000), profile: "natural" })]);
+  if (!local.ok && !ai.ok) return fail(body, ai.error ?? local.error);
+  const seen = new Set<string>();
+  const list: Suggestion[] = [...(local.data?.suggestions ?? []), ...(ai.data?.suggestions ?? [])].filter((s: Suggestion) => {
+    const k = `${s.start}:${s.original}`; if (seen.has(k)) return false; seen.add(k); return true;
+  });
+  const items = list.map((s) => {
+    const row = el("div", { cls: "item" },
+      el("div", {}, el("span", { cls: "del", textContent: s.original }), " → ", el("span", { cls: "add", textContent: s.replacement || "(remove)" })),
+      el("div", { cls: "muted", textContent: `${s.kind} · ${s.explanation}` }));
+    if (target) {
+      const btns = el("div", { cls: "row" },
+        el("button", { cls: "btn primary", textContent: "Apply", onclick: () => { if (applySuggestion(target, s)) row.remove(); else row.append(el("div", { cls: "err", textContent: "That text changed — re-run the check." })); } }),
+        el("button", { cls: "btn ghost", textContent: "Ignore", onclick: () => row.remove() }));
+      row.append(btns);
+    }
+    return row;
+  });
+  body.replaceChildren(
+    el("div", { cls: "muted", style: "margin-bottom:8px" } as any, list.length ? `${list.length} suggestion${list.length === 1 ? "" : "s"}` : "No issues found.", ai.ok ? (ai.data?.tone ? ` · Tone: ${ai.data.tone}` : "") : " · AI check unavailable, showing offline checks"),
+    ...items,
+  );
+}
+
+function applySuggestion(target: { ctx?: SelCtx; field?: Editable }, s: Suggestion): boolean {
+  const f = target.field ?? target.ctx?.field;
+  if (f instanceof HTMLTextAreaElement || f instanceof HTMLInputElement) {
+    const next = applyAt(f.value, s);
+    if (next == null) return false;
+    // Use the native setter so frameworks (React etc.) see the change.
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")?.set;
+    setter ? setter.call(f, next) : (f.value = next);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+  const rootEl = (target.field as HTMLElement | undefined) ?? (target.ctx?.range?.commonAncestorContainer as Node | undefined);
+  const range = rootEl ? findTextRange(rootEl instanceof Element ? rootEl : rootEl.parentElement!, s.original) : null;
+  if (!range) return false;
+  const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(range);
+  return document.execCommand("insertText", false, s.replacement);
+}
+
+function findTextRange(rootEl: Element, needle: string): Range | null {
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const i = n.textContent?.indexOf(needle) ?? -1;
+    if (i !== -1) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + needle.length); return r; }
+  }
+  return null;
+}
+
+// ---------- Field checker dot ----------
+function editableTarget(t: EventTarget | null): Editable | null {
+  if (t instanceof HTMLTextAreaElement) return isSensitiveField(t) || t.readOnly ? null : t;
+  if (t instanceof HTMLInputElement) return t.type === "text" && !isSensitiveField(t) && !t.readOnly ? t : null;
+  if (t instanceof HTMLElement && t.isContentEditable) return t.closest("[contenteditable]") as HTMLElement;
+  return null;
+}
+const fieldText = (f: Editable) => (f instanceof HTMLTextAreaElement || f instanceof HTMLInputElement ? f.value : f.innerText);
+
+function updateDot() {
+  if (!cfg?.writeEnabled || !activeField || fieldText(activeField).trim().length < 20) { dot?.remove(); dot = null; return; }
+  const r = activeField.getBoundingClientRect();
+  if (r.width < 120 || r.height < 24) { dot?.remove(); dot = null; return; }
+  if (!dot) {
+    dot = el("button", { cls: "dot", ariaLabel: "Check writing with Sentrix", title: "Check writing with Sentrix" } as any);
+    dot.addEventListener("mousedown", (e) => e.preventDefault());
+    dot.addEventListener("click", () => { const f = activeField; if (f) runCheck(fieldText(f).slice(0, 20_000), f.getBoundingClientRect(), { field: f }); });
+    root.append(dot);
+  }
+  dot.style.left = `${Math.min(window.innerWidth - 34, r.right - 32)}px`;
+  dot.style.top = `${Math.min(window.innerHeight - 34, r.bottom - 32)}px`;
+}
+
+// ---------- Boot ----------
+async function boot() {
+  if (window.top !== window && location.href === "about:blank") return;
+  if (isExcludedUrl(location.href)) return; // secure testing site: do nothing at all
+  const status = await chrome.runtime.sendMessage({ type: "site-status", url: location.href }).catch(() => null) as { excluded: boolean; disabled: boolean; paired: boolean } | null;
+  if (!status || status.excluded || status.disabled) return;
+  cfg = await chrome.runtime.sendMessage({ type: "config" }) as ExtConfig;
+  // Respect per-site lists saved in Sentrix too.
+  if (status.paired) {
+    const s = await api("GET", "/api/settings");
+    if (s.ok) {
+      const h = hostOf(location.href);
+      if (isSiteDisabled(h, s.data.write?.disabledSites ?? []) || !s.data.write?.enabled) cfg.writeEnabled = false;
+      if (isSiteDisabled(h, s.data.translate?.disabledSites ?? [])) cfg.translateEnabled = false;
+      if (!cfg.targetLanguage) cfg.targetLanguage = s.data.translate?.targetLanguage ?? "";
+    }
+  }
+  cfg.targetLanguage ||= "en";
+  if (!cfg.writeEnabled && !cfg.translateEnabled) return;
+  mount();
+
+  document.addEventListener("mouseup", (e) => {
+    if ((e.target as Element | null)?.closest?.("[data-sentrix]")) return;
+    setTimeout(() => { const ctx = currentSelection(); if (ctx && ctx.text.trim().length >= 2 && ctx.text.length <= 5000) showBar(ctx); else hideBar(); }, 0);
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { hideBar(); closePanel(); } });
+  document.addEventListener("focusin", (e) => { activeField = editableTarget(e.target); updateDot(); });
+  document.addEventListener("input", () => updateDot(), true);
+  window.addEventListener("scroll", () => { hideBar(); updateDot(); }, true);
+  window.addEventListener("resize", updateDot);
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.type !== "context-action") return;
+    const ctx = currentSelection() ?? { text: String(msg.text), rect: new DOMRect(window.innerWidth / 2 - 180, 80, 0, 0), field: null, range: null, editable: false };
+    if (msg.action === "translate") runTranslate(ctx);
+    else if (msg.action === "check") runCheck(ctx.text, ctx.rect, ctx.editable ? { ctx } : null);
+    else if (msg.action === "improve") runImprove(ctx);
+  });
+}
+boot();

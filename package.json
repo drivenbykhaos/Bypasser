@@ -9,7 +9,7 @@
     "dev:server": "npm run dev -w @sentrix/server",
     "dev:web": "npm run dev -w @sentrix/web",
     "dev:desktop": "npm run build -w @sentrix/web && npm run start -w @sentrix/desktop",
-    "build": "npm run build -w @sentrix/shared && npm run build -w @sentrix/server && npm run build -w @sentrix/web && npm run build -w @sentrix/extension",
+    "build": "npm run build -w @sentrix/shared && npm run build -w @sentrix/server && npm run build -w @sentrix/web && npm run build -w @sentrix/extension && npm run build -w @sentrix/desktop",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "start": "npm run start -w @sentrix/server"

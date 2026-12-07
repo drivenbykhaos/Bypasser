@@ -38,7 +38,7 @@ export default function Overlay() {
 
   return (
     <div className="h-screen p-1.5" style={{ opacity: d ? 1 : settings.overlay.opacity }}>
-      <div className="card flex h-full flex-col overflow-hidden !rounded-[22px]">
+      <div className="card glow-tl flex h-full flex-col overflow-hidden !rounded-[22px] !bg-[rgb(10_10_11/0.95)]">
         <header className="flex items-center gap-2 border-b hairline px-3 py-2" style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
           <div className={`orb-ai h-6 w-6 ${chat.busy || loading ? "thinking" : ""}`} aria-hidden />
           <span className="font-display text-sm font-medium">Sentrix</span>
