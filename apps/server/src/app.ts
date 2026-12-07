@@ -18,6 +18,7 @@ import { translateRoutes } from "./routes/translate";
 import { videoRoutes } from "./routes/video";
 import { studyRoutes } from "./routes/study";
 import { researchRoutes } from "./routes/research";
+import { analyticsRoutes } from "./routes/analytics";
 
 export interface AppContext {
   cfg: Config;
@@ -62,6 +63,7 @@ export function createApp(cfg: Config) {
   app.use("/api", videoRoutes(ctx));
   app.use("/api", studyRoutes(ctx));
   app.use("/api", researchRoutes(ctx));
+  app.use("/api", analyticsRoutes(ctx));
   app.use("/api", (_req, _res, next) => next(new HttpError(404, "Not found", "not_found")));
 
   if (cfg.webDist) {

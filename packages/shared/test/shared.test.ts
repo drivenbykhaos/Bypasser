@@ -78,3 +78,14 @@ describe("misc", () => {
     expect(describeMonitoring("not-detected", "School status API")).toMatch(/does not mean/);
   });
 });
+
+import { computeStreak } from "../src/analytics";
+describe("computeStreak", () => {
+  it("counts the current run ending today or yesterday, and the best run", () => {
+    expect(computeStreak([], "2026-03-10")).toEqual({ current: 0, best: 0 });
+    expect(computeStreak(["2026-03-08", "2026-03-09", "2026-03-10"], "2026-03-10")).toEqual({ current: 3, best: 3 });
+    expect(computeStreak(["2026-03-08", "2026-03-09"], "2026-03-10")).toEqual({ current: 2, best: 2 });
+    expect(computeStreak(["2026-02-01", "2026-02-02", "2026-02-03", "2026-02-04", "2026-03-07"], "2026-03-10")).toEqual({ current: 0, best: 4 });
+    expect(computeStreak(["2026-02-28", "2026-03-01"], "2026-03-01")).toEqual({ current: 2, best: 2 }); // month boundary
+  });
+});

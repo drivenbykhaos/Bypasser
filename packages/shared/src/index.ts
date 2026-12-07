@@ -10,3 +10,4 @@ export * from "./transcript";
 export * from "./diff";
 export * from "./monitoring";
 export * from "./settings";
+export * from "./analytics";

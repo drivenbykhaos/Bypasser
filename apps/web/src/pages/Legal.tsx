@@ -28,6 +28,7 @@ function Privacy() {
     <p>Sentrix runs on your own computer. Its server stores data in a local SQLite database in your data folder; there is no Sentrix cloud account and no telemetry.</p>
     <h3>What is stored locally</h3>
     <ul><li>Settings, conversations (if “Save history” is on), memory items you approve, notes, decks, documents and revisions, lessons, assignments, saved items and usage counts (token totals, not content).</li>
+      <li>Analytics: the Analytics page is calculated on demand on your device from the data above (timestamps, counts and quiz results). Sentrix adds no tracking, no analytics SDK and no third-party analytics, and the figures are never uploaded. Exporting a CSV saves it only where you choose.</li>
       <li>API keys, encrypted with AES-256-GCM. The browser never receives a key back; only a masked hint.</li></ul>
     <h3>What is never stored</h3>
     <ul><li>Screenshots and screen captures. They are sent for analysis and discarded; they are not written to disk or saved in history.</li>

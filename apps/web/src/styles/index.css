@@ -9,6 +9,10 @@
    Contrast: Blood Red is a fill colour (white on it = 10:1). On dark surfaces red *text* uses
    --c-ember (6.9:1). Gunmetal is used for borders/icons; faint text is one step lighter (5.5:1). */
 :root {
+  /* Chart colors, validated (dataviz validate_palette.js) against the light card surface #f4f5f6:
+     single series 3:1+, ordinal ramp monotone with a 2:1+ light end. Dark values below, vs #111113. */
+  --viz-series: #a4161a; --viz-grid: rgb(8 8 8 / 0.08); --viz-axis: rgb(8 8 8 / 0.22); --viz-empty: rgb(8 8 8 / 0.05);
+  --viz-0: #e97a7d; --viz-1: #dc5459; --viz-2: #c8343a; --viz-3: #a8191e; --viz-4: #82090d; --viz-5: #560306;
   --c-bg: 226 228 232; --c-surface: 255 255 255; --c-raised: 238 239 242; --c-line: 8 8 8;
   --c-ink: 8 8 8; --c-muted: 72 77 86; --c-faint: 96 102 111;
   --c-accent: 139 0 0; --c-accent-ink: 255 255 255; --c-ember: 139 0 0; --c-glow: 113 119 128;
@@ -22,6 +26,8 @@
   color-scheme: light;
 }
 .dark {
+  --viz-series: #e5484d; --viz-grid: rgb(255 255 255 / 0.07); --viz-axis: rgb(255 255 255 / 0.2); --viz-empty: rgb(255 255 255 / 0.04);
+  --viz-0: #86232a; --viz-1: #aa2a30; --viz-2: #cc3a40; --viz-3: #e85a5f; --viz-4: #f38a8d; --viz-5: #fbbcbd;
   --c-bg: 8 8 8; --c-surface: 18 18 20; --c-raised: 34 35 39; --c-line: 255 255 255;
   --c-ink: 242 243 245; --c-muted: 168 174 182; --c-faint: 128 134 143;
   --c-ember: 255 99 99; --c-glow: 255 99 99;
@@ -210,3 +216,16 @@
 .ask-pill { background: linear-gradient(90deg, #a30d10, rgb(var(--c-accent)) 45%, #5c0000); border: 1px solid rgb(255 130 130 / 0.3);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 12px 30px -12px rgb(var(--c-accent)); }
 .badge-pct { @apply rounded-full px-1.5 text-[10px] font-semibold tabular-nums; background: #d9dce0; color: #080808; }
+
+/* ---------- Analytics charts ---------- */
+@keyframes viz-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes viz-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.viz-bar { transform-box: fill-box; transform-origin: bottom; animation: viz-grow 0.7s cubic-bezier(.2,.8,.2,1) both; transition: opacity 0.15s ease; }
+.viz-hbar { transform-origin: left; animation: viz-grow-x 0.7s cubic-bezier(.2,.8,.2,1) both; }
+.viz-dim .viz-bar:not(.viz-hot) { opacity: 0.45; }
+.viz-cell { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.viz-cell:hover, .viz-cell:focus-visible { transform: scale(1.25); box-shadow: 0 0 0 2px rgb(var(--c-surface)), 0 0 0 3px rgb(var(--c-ink) / 0.6); z-index: 1; }
+.viz-tip { pointer-events: none; position: absolute; z-index: 20; min-width: 120px; border-radius: 12px; padding: 8px 10px; font-size: 12px;
+  background: rgb(var(--c-surface) / 0.96); border: 1px solid rgb(var(--c-line) / 0.12); box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.6);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+@media (forced-colors: active) { .viz-bar, .viz-cell, .viz-swatch { forced-color-adjust: none; outline: 1px solid CanvasText; } }

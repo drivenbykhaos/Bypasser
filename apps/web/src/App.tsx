@@ -14,6 +14,7 @@ const Writer = lazy(() => import("./pages/Writer"));
 const Translate = lazy(() => import("./pages/Translate"));
 const VideoPage = lazy(() => import("./pages/Video"));
 const Study = lazy(() => import("./pages/Study"));
+const Analytics = lazy(() => import("./pages/Analytics"));
 const Research = lazy(() => import("./pages/Research"));
 const Workspace = lazy(() => import("./pages/Workspace"));
 const Platforms = lazy(() => import("./pages/Platforms"));
@@ -81,6 +82,7 @@ function Shell() {
           <Route path="/translate" element={<Translate />} />
           <Route path="/video" element={<VideoPage />} />
           <Route path="/study" element={<Study />} />
+          <Route path="/analytics" element={<Analytics />} />
           <Route path="/research" element={<Research />} />
           <Route path="/workspace" element={<Workspace />} />
           <Route path="/platforms" element={<Platforms />} />
