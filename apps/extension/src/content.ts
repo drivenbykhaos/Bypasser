@@ -71,13 +71,22 @@ let bar: HTMLDivElement | null = null, panel: HTMLDivElement | null = null, dot:
 let widget: HTMLDivElement | null = null, widgetMin: HTMLButtonElement | null = null;
 let showOriginal = true, translateStyle: "natural" | "formal" | "casual" | "academic" = "natural";
 let activeField: Editable | null = null;
-let widgetMinimized = false, widgetX = 0, widgetY = 0;
+let widgetMinimized = false, widgetX = 0, widgetY = 0, autoAnswerEnabled = false;
 const WIDGET_STORAGE_KEY = "sentrix.widget";
+const AUTO_ANSWER_KEY = "sentrix.autoAnswer";
+const SECURE_SITES = ["bluebook.com", "proctorio.com", "honorlock.com", "proctoru.com", "examity.com", "proctor.io"];
 const getWidgetPos = () => {
   try { const p = JSON.parse(sessionStorage.getItem(WIDGET_STORAGE_KEY) || "{}"); return { x: p.x ?? 16, y: p.y ?? 16, minimized: p.minimized ?? false }; } catch { return { x: 16, y: 16, minimized: false }; }
 };
 const saveWidgetPos = () => {
   try { sessionStorage.setItem(WIDGET_STORAGE_KEY, JSON.stringify({ x: widgetX, y: widgetY, minimized: widgetMinimized })); } catch { /* storage blocked */ }
+};
+const isSecureSite = () => SECURE_SITES.some(s => location.hostname.includes(s));
+const getAutoAnswerState = () => {
+  try { return localStorage.getItem(AUTO_ANSWER_KEY) === "true"; } catch { return false; }
+};
+const setAutoAnswerState = (val: boolean) => {
+  try { localStorage.setItem(AUTO_ANSWER_KEY, val ? "true" : "false"); } catch { /* storage blocked */ }
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) => {
@@ -151,6 +160,14 @@ function createWidget() {
     btns.append(el("button", { cls: "widget-btn", textContent: "Improve", onclick: () => handleWidgetAction("improve") } as any));
   }
 
+  // Auto-answer toggle (only on non-secure sites)
+  if (!isSecureSite()) {
+    const toggle = el("label", { style: "display:flex;align-items:center;gap:6px;padding:8px 10px;font-size:12px;border-top:1px solid rgba(255,255,255,.08);cursor:pointer" } as any,
+      el("input", { type: "checkbox", checked: autoAnswerEnabled, onchange: (e: Event) => { autoAnswerEnabled = (e.target as HTMLInputElement).checked; setAutoAnswerState(autoAnswerEnabled); if (autoAnswerEnabled) scanPageForAnswers(); } } as any),
+      el("span", { textContent: "Auto-answer Q" }));
+    w.append(toggle);
+  }
+
   w.append(head, btns);
 
   // Make draggable
@@ -211,6 +228,58 @@ function handleWidgetAction(action: string) {
   if (action === "translate") runTranslate(sel);
   else if (action === "check") runCheck(sel.text, sel.rect, sel.editable ? { ctx: sel } : null);
   else if (action === "improve") runImprove(sel);
+}
+
+// ---------- Auto-answer for study questions ----------
+function scanPageForAnswers() {
+  if (isSecureSite() || !autoAnswerEnabled) return;
+  // Find all multiple choice radio buttons and select dropdowns
+  const radios = document.querySelectorAll('input[type="radio"]');
+  const selects = document.querySelectorAll('select');
+  if (radios.length === 0 && selects.length === 0) return;
+
+  // For now, we'll handle radio buttons - find their labels and the question
+  radios.forEach((radio: HTMLInputElement) => {
+    const label = document.querySelector(`label[for="${radio.id}"]`) || radio.closest("label");
+    if (!label) return;
+    // Mark with a data attribute so we don't re-process
+    if (radio.dataset.sentrixChecked) return;
+    radio.dataset.sentrixChecked = "true";
+
+    // Find the question (usually a parent with text)
+    let questionEl = radio.closest("[role='group'], .question, .quiz-question, .options");
+    if (!questionEl) questionEl = radio.parentElement?.parentElement;
+    if (!questionEl) return;
+
+    const questionText = questionEl.innerText?.split("\n")[0] || "";
+    if (questionText.length < 5) return; // Not a real question
+
+    // Get all options for this question
+    const options = Array.from(questionEl.querySelectorAll('input[type="radio"]'))
+      .map((r: HTMLInputElement) => {
+        const lbl = document.querySelector(`label[for="${r.id}"]`) || r.closest("label");
+        return lbl?.innerText || r.value || "";
+      })
+      .filter(o => o.length > 0);
+
+    if (options.length < 2) return;
+
+    // Send to API to get the correct answer
+    api("POST", "/api/write/answer", { question: questionText, options }).then((r) => {
+      if (!r.ok || !r.data?.answer) return;
+      const correctAnswer = r.data.answer;
+      // Find and highlight the matching radio
+      Array.from(questionEl!.querySelectorAll('input[type="radio"]')).forEach((rad: HTMLInputElement) => {
+        const lbl = document.querySelector(`label[for="${rad.id}"]`) || rad.closest("label");
+        if (lbl?.innerText?.includes(correctAnswer)) {
+          lbl.style.backgroundColor = "rgba(74, 222, 128, 0.2)";
+          lbl.style.borderRadius = "4px";
+          lbl.style.padding = "4px 8px";
+          lbl.innerHTML = `✓ ${lbl.innerHTML}`;
+        }
+      });
+    }).catch(() => {}); // Silently fail if API unavailable
+  });
 }
 
 function place(node: HTMLElement, rect: DOMRect, w: number, h: number) {
@@ -431,6 +500,9 @@ async function boot() {
   if (!cfg.writeEnabled && !cfg.translateEnabled) return;
   mount();
 
+  // Initialize auto-answer state
+  autoAnswerEnabled = getAutoAnswerState();
+
   // Initialize floating widget
   const { x, y, minimized } = getWidgetPos();
   widgetX = x; widgetY = y; widgetMinimized = minimized;
@@ -444,6 +516,11 @@ async function boot() {
     widget!.style.left = `${widgetX}px`;
     widget!.style.top = `${widgetY}px`;
     root.append(widget);
+  }
+
+  // Scan for answers if auto-answer is enabled
+  if (autoAnswerEnabled && !isSecureSite()) {
+    setTimeout(scanPageForAnswers, 500);
   }
 
   if (autoOffer) maybeOfferTranslation();
