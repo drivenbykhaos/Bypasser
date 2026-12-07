@@ -68,6 +68,19 @@ JSON shape: {"suggestions":[{"kind":"spelling"|"grammar"|"punctuation"|"capitali
     res.json({ suggestions, tone: data.tone, readability: data.readability, model });
   }));
 
+  /** Auto-answer for study questions: determine the correct answer from options. */
+  r.post("/write/answer", ctx.limits.ai, asyncHandler(async (req, res) => {
+    const body = z.object({ question: z.string().max(5_000), options: z.array(z.string().max(500)) }).parse(req.body);
+    if (body.options.length < 2) throw new HttpError(400, "Need at least 2 options", "invalid_input");
+    const { data, model } = await ctx.ai.completeJSON("write-answer", "write", z.object({ answer: z.string(), explanation: z.string() }), {
+      system: `You are a study tutor. Given a question and multiple choice options, identify which option is the correct answer. Return the exact answer text.
+JSON shape: {"answer":string,"explanation":string}`,
+      messages: [{ role: "user", content: `Question: ${body.question}\n\nOptions:\n${body.options.map((o, i) => `${i + 1}. ${o}`).join("\n")}` }],
+      effort: "low",
+    });
+    res.json({ answer: data.answer, model });
+  }));
+
   r.post("/write/rewrite", ctx.limits.ai, asyncHandler(async (req, res) => {
     const body = parseBody(RewriteRequestSchema, req);
     if (body.action === "change-tone" && !body.tone) throw new HttpError(400, "Pick a tone.", "invalid_input");
