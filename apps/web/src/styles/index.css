@@ -219,8 +219,13 @@
 
 /* ---------- Analytics charts ---------- */
 @keyframes viz-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes viz-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes viz-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
 @keyframes viz-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .viz-bar { transform-box: fill-box; transform-origin: bottom; animation: viz-grow 0.7s cubic-bezier(.2,.8,.2,1) both; transition: opacity 0.15s ease; }
+.viz-draw { animation: viz-draw 1.1s cubic-bezier(.4,0,.2,1) both; }
+.viz-arc, .viz-seg { animation: fade 0.5s ease both; }
+.viz-cell { animation: viz-pop 0.45s cubic-bezier(.2,.8,.2,1) backwards; }
 .viz-hbar { transform-origin: left; animation: viz-grow-x 0.7s cubic-bezier(.2,.8,.2,1) both; }
 .viz-dim .viz-bar:not(.viz-hot) { opacity: 0.45; }
 .viz-cell { transition: transform 0.15s ease, box-shadow 0.15s ease; }
