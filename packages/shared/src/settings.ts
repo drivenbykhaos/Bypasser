@@ -55,6 +55,7 @@ export const SettingsSchema = z.object({
   enabledSkills: z.array(z.string().max(60)).max(100).optional(),
   disabledPlatforms: z.array(z.string().max(60)).max(100).default([]),
   notifications: z.object({ focusTimer: z.boolean().default(true), dueDates: z.boolean().default(true) }).default({}),
+  updates: z.object({ checkAutomatically: z.boolean().default(true), autoDownload: z.boolean().default(true) }).default({}),
   cleanup: z.object({ onSleep: z.boolean().default(true), onShutdown: z.boolean().default(true), clearSessionData: z.boolean().default(true) }).default({}),
   monitoring: z.object({ statusUrl: z.string().max(2048).url().startsWith("https://").or(z.literal("")).default("") }).default({}),
   openaiBaseUrl: z.string().max(2048).url().or(z.literal("")).default(""),

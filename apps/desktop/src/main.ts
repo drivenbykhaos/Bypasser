@@ -5,11 +5,13 @@
  * - Global shortcuts, tray, permission-gated screen capture with a visible indicator.
  * - Session cleanup and quit on sleep / lock / lid close / shutdown. Sentrix never relaunches itself on wake.
  * - Hidden and capture-blocked while a secure testing app (Bluebook, lockdown browsers, proctoring) is open.
+ * - Auto-update via electron-updater (see updater.ts): never restarts without the user asking.
  */
 import { app, BrowserWindow, utilityProcess, type UtilityProcess, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, systemPreferences, Tray, type IpcMainInvokeEvent } from "electron";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import * as updater from "./updater";
 import { clampOpacity, DEFAULT_SHORTCUTS, findExcludedWindow, isAppUrl, isSafeExternalUrl, OVERLAY_SIZE, sanitizeShortcuts, type ShortcutMap } from "./logic";
 
 let server: UtilityProcess | null = null;
@@ -245,6 +247,19 @@ function registerIpc() {
   handle("sx:window:minimize", (e) => BrowserWindow.fromWebContents(e.sender)?.minimize());
   handle("sx:main:open", () => showMain());
   handle("sx:shortcuts", (_e, map: unknown) => ({ failed: registerShortcuts(sanitizeShortcuts(map)) }));
+  handle("sx:update:status", () => updater.getStatus());
+  handle("sx:update:check", () => updater.check());
+  handle("sx:update:download", () => updater.download());
+  // The user chose "Restart & update": run the normal shutdown cleanup path, then install and relaunch.
+  handle("sx:update:install", async () => {
+    if (updater.getStatus().state !== "downloaded") return;
+    await runCleanup("shutdown");
+    updater.install(() => { quitting = true; });
+  });
+  handle("sx:update:prefs", (_e, p: unknown) => {
+    const o = (p ?? {}) as Record<string, unknown>;
+    updater.setPrefs({ checkAutomatically: o.checkAutomatically !== false, autoDownload: o.autoDownload !== false });
+  });
 }
 
 // ---------- Lifecycle ----------
@@ -262,6 +277,7 @@ app.whenReady().then(async () => {
   const failed = registerShortcuts(shortcuts);
   if (failed.length) console.warn("[sentrix] shortcuts in use by another app:", failed.join(", "));
   setInterval(checkExcluded, 5000).unref();
+  updater.initUpdater();
 
   powerMonitor.on("suspend", onSleep);      // sleep and (on most laptops) lid close
   powerMonitor.on("lock-screen", onSleep);

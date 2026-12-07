@@ -23,4 +23,10 @@ contextBridge.exposeInMainWorld("sentrixDesktop", {
   updateShortcuts: (map: Record<string, string>) => ipcRenderer.invoke("sx:shortcuts", map),
   onCaptureRequested: (cb: () => void) => on("sx:capture-requested", () => cb()),
   onCaptureState: (cb: (active: boolean) => void) => on("sx:capture-state", (a) => cb(!!a)),
+  getUpdateStatus: () => ipcRenderer.invoke("sx:update:status"),
+  checkForUpdates: () => ipcRenderer.invoke("sx:update:check"),
+  downloadUpdate: () => ipcRenderer.invoke("sx:update:download"),
+  installUpdate: () => ipcRenderer.invoke("sx:update:install"),
+  setUpdatePrefs: (prefs: { checkAutomatically: boolean; autoDownload: boolean }) => ipcRenderer.invoke("sx:update:prefs", { checkAutomatically: !!prefs?.checkAutomatically, autoDownload: !!prefs?.autoDownload }),
+  onUpdateStatus: (cb: (status: unknown) => void) => on("sx:update-status", (s) => cb(s)),
 });

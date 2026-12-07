@@ -89,6 +89,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     d.updateShortcuts(settings.shortcuts).catch(() => undefined);
     d.setOpacity(settings.overlay.opacity).catch(() => undefined);
     d.setAlwaysOnTop(settings.overlay.alwaysOnTop).catch(() => undefined);
+    d.setUpdatePrefs?.(settings.updates).catch(() => undefined);
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!desktop()) return;

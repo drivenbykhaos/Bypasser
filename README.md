@@ -46,7 +46,8 @@ stores data in your OS user-data folder (`…/Sentrix/data`).
 
 **Installers** (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`/`.deb`): `npm run dist:linux -w @sentrix/desktop`
 (or `dist:win` / `dist:mac` on those systems), or run the *Desktop installers* GitHub Action. See
-[docs/installers.md](docs/installers.md) for signing and releases.
+[docs/installers.md](docs/installers.md) for signing, releases and **auto-update** (set `SENTRIX_UPDATE_REPO`
+to a public releases repo or `SENTRIX_UPDATE_URL` to an HTTPS host; updates never restart the app without asking).
 
 ### Browser extension
 

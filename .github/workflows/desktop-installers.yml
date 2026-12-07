@@ -1,5 +1,12 @@
 # Builds Sentrix desktop installers on each OS. Runs on version tags (v1.2.3) and on demand.
 # Tag builds also create a *draft* GitHub release with the installers attached, for you to review and publish.
+#
+# Auto-update: set ONE repository variable (Settings -> Secrets and variables -> Actions -> Variables):
+#   SENTRIX_UPDATE_REPO = owner/public-releases-repo   (GitHub Releases feed; repo must be PUBLIC)
+#   SENTRIX_UPDATE_URL  = https://updates.example.com/sentrix   (any HTTPS static host)
+# The value is baked into the installers' app-update.yml. With neither set, installers don't self-update.
+# For SENTRIX_UPDATE_REPO, also add a secret RELEASES_TOKEN (fine-grained PAT, Contents: read & write on that
+# repo only) so tagged builds are drafted there. Users get the update only after you publish the draft.
 name: Desktop installers
 
 on:
@@ -42,6 +49,8 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' }}
+          SENTRIX_UPDATE_REPO: ${{ vars.SENTRIX_UPDATE_REPO }}
+          SENTRIX_UPDATE_URL: ${{ vars.SENTRIX_UPDATE_URL }}
       - uses: actions/upload-artifact@v4
         with:
           name: sentrix-${{ runner.os }}
@@ -52,6 +61,8 @@ jobs:
             apps/desktop/release/*.zip
             apps/desktop/release/*.AppImage
             apps/desktop/release/*.deb
+            apps/desktop/release/*.blockmap
+            apps/desktop/release/latest*.yml
 
   release:
     name: Draft release
@@ -69,4 +80,29 @@ jobs:
         with:
           draft: true
           generate_release_notes: true
+          files: installers/*
+
+  # Draft the same files in the public releases repo that the auto-updater reads (only if configured).
+  update-feed:
+    name: Draft update release
+    if: startsWith(github.ref, 'refs/tags/v') && vars.SENTRIX_UPDATE_REPO != ''
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require token
+        env:
+          HAS_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then echo "::error::Add a RELEASES_TOKEN secret with write access to ${{ vars.SENTRIX_UPDATE_REPO }}"; exit 1; fi
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          repository: ${{ vars.SENTRIX_UPDATE_REPO }}
+          token: ${{ secrets.RELEASES_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          name: Sentrix ${{ github.ref_name }}
+          draft: true
           files: installers/*

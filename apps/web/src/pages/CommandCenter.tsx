@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Activity, Check, Eye, KeyRound, Keyboard, Link2, Palette, Plug, Shield, SlidersHorizontal, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Activity, Check, Download, Eye, KeyRound, Keyboard, Link2, Palette, Plug, Shield, SlidersHorizontal, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { PERSONALITIES, type SkillDefinition } from "@sentrix/shared";
 import { api, errorMessage } from "../lib/api";
 import { ACCENT_PRESETS, contrastRatio, hexToRgb } from "../lib/color";
 import { copyText, useLoad } from "../lib/hooks";
-import { desktop } from "../lib/desktop";
+import { desktop, useUpdateStatus, type UpdateStatus } from "../lib/desktop";
 import { useApp } from "../lib/state";
 import { ErrorBanner, Notice, PageHeader, Segmented, Switch } from "../components/ui";
 
@@ -14,6 +14,7 @@ const TABS = [
   ["assistant", "Assistant", Sparkles], ["privacy", "Privacy & data", Shield], ["capture", "Capture & overlay", Eye],
   ["writing", "Write & Translate", Wand2], ["shortcuts", "Shortcuts", Keyboard], ["skills", "Skills", Plug],
   ["extension", "Browser extension", Link2], ["usage", "Usage", Activity], ["monitoring", "Monitoring status", Shield],
+  ["updates", "Updates", Download],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -35,7 +36,7 @@ export default function CommandCenter() {
           {tab === "providers" && <Providers />}{tab === "routing" && <Routing />}{tab === "appearance" && <Appearance />}
           {tab === "assistant" && <AssistantSettings />}{tab === "privacy" && <Privacy />}{tab === "capture" && <CaptureSettings />}
           {tab === "writing" && <Writing />}{tab === "shortcuts" && <Shortcuts />}{tab === "skills" && <Skills />}
-          {tab === "extension" && <Extension />}{tab === "usage" && <Usage />}{tab === "monitoring" && <Monitoring />}
+          {tab === "extension" && <Extension />}{tab === "usage" && <Usage />}{tab === "monitoring" && <Monitoring />}{tab === "updates" && <Updates />}
         </div>
       </div>
     </div>
@@ -286,5 +287,47 @@ function Monitoring() {
     <ErrorBanner message={error} />
     {report && <div className="rounded-2xl border hairline p-4"><div className="font-medium capitalize">{report.status.replace("-", " ")}</div><p className="text-sm text-muted">{report.message}</p></div>}
     <Notice tone="warn">Monitoring being enabled is different from someone actively watching. Sentrix can’t know whether a teacher is viewing your screen, and “not detected” never means you’re unmonitored.</Notice>
+  </>);
+}
+
+const UPDATE_TEXT: Record<UpdateStatus["state"], string> = {
+  disabled: "Automatic updates are off for this build.", idle: "Not checked yet.", checking: "Checking for updates…",
+  available: "An update is available.", "not-available": "You’re on the latest version.", downloading: "Downloading the update…",
+  downloaded: "The update is ready to install.", error: "Update check failed.",
+};
+function Updates() {
+  const { settings, updateSettings } = useApp();
+  const d = desktop();
+  const status = useUpdateStatus();
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<typeof settings.updates>) => { const u = { ...settings.updates, ...patch }; updateSettings({ updates: u }); d?.setUpdatePrefs(u).catch(() => undefined); };
+  const run = async (fn: () => Promise<unknown>) => { setBusy(true); try { await fn(); } finally { setBusy(false); } };
+  if (!d) return (<>
+    <H sub="The web app is always current when you reload. Updates apply to the Sentrix desktop app.">Updates</H>
+    <Notice>Open Command Center → Updates inside the desktop app to check for, download and install new versions.</Notice>
+  </>);
+  const s = status;
+  return (<>
+    <H sub="Sentrix checks a signed release feed. It never restarts on its own: a downloaded update installs when you choose, or the next time you quit.">Updates</H>
+    <div className="rounded-2xl border hairline p-4 space-y-3" aria-live="polite">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div><div className="text-sm text-muted">Installed version</div><div className="font-display text-2xl">{s?.currentVersion ?? "…"}</div></div>
+        {s?.version && s.state !== "not-available" && <span className="badge-pct">New: {s.version}</span>}
+      </div>
+      <p className="text-sm">{s ? (s.state === "error" || s.state === "disabled" ? s.message ?? UPDATE_TEXT[s.state] : UPDATE_TEXT[s.state]) : "Loading…"}
+        {s?.checkedAt && s.state === "not-available" && <span className="text-faint"> Last checked {new Date(s.checkedAt).toLocaleString()}.</span>}</p>
+      {s?.state === "downloading" && (
+        <div className="h-2 overflow-hidden rounded-full bg-[rgb(var(--c-raised))]" role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.progress ?? 0}>
+          <div className="h-full rounded-full bg-[linear-gradient(90deg,#8b0000,#ff6363)] transition-[width] duration-300" style={{ width: `${s.progress ?? 0}%` }} />
+        </div>)}
+      {s?.releaseNotes && (s.state === "available" || s.state === "downloaded") && <details className="text-sm"><summary className="cursor-pointer text-muted">What’s new</summary><p className="mt-2 whitespace-pre-wrap">{s.releaseNotes}</p></details>}
+      <div className="flex flex-wrap gap-2">
+        <button className="btn-outline" disabled={busy || !s || ["disabled", "checking", "downloading", "downloaded"].includes(s.state)} onClick={() => run(() => d.checkForUpdates())}>Check for updates</button>
+        {s?.state === "available" && <button className="btn-primary" disabled={busy} onClick={() => run(() => d.downloadUpdate())}>Download {s.version}</button>}
+        {s?.state === "downloaded" && <button className="btn-primary" onClick={() => d.installUpdate()}>Restart &amp; update</button>}
+      </div>
+    </div>
+    <Switch disabled={s?.state === "disabled"} checked={settings.updates.checkAutomatically} onChange={(v) => set({ checkAutomatically: v })} label="Check automatically" description="On startup and every 6 hours." />
+    <Switch disabled={s?.state === "disabled"} checked={settings.updates.autoDownload} onChange={(v) => set({ autoDownload: v })} label="Download automatically" description="Download in the background; otherwise Sentrix asks first. Installing always waits for you or the next quit." />
   </>);
 }

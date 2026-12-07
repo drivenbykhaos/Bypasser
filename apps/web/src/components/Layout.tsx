@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { Bell, ChevronsLeft, ChevronsRight, KeyRound, Menu, Plus, Search, X } from "lucide-react";
+import { Bell, ChevronsLeft, Download, ChevronsRight, KeyRound, Menu, Plus, Search, X } from "lucide-react";
 import { MODES, getMode, type SentrixMode } from "@sentrix/shared";
 import { api } from "../lib/api";
 import { NAV } from "./nav";
 import { useApp } from "../lib/state";
 import { useLocalState } from "../lib/hooks";
+import { desktop, useUpdateStatus } from "../lib/desktop";
 import { CommandPalette } from "./CommandPalette";
 import { Toasts } from "./Toasts";
 import { FloatingAssistant } from "./FloatingAssistant";
@@ -131,6 +132,21 @@ function NoProviderBanner() {
   );
 }
 
+/** Desktop only: a quiet banner when a downloaded update is ready. Dismissible; never forces a restart. */
+function UpdateBanner() {
+  const status = useUpdateStatus();
+  const [dismissed, setDismissed] = useState<string>();
+  if (status?.state !== "downloaded" || dismissed === status.version) return null;
+  return (
+    <div role="status" className="glass mb-4 flex flex-wrap items-center gap-3 rounded-[22px] px-4 py-3 text-sm animate-fade">
+      <span className="orb-ai grid h-8 w-8 place-items-center rounded-full"><Download className="h-4 w-4 text-white" aria-hidden /></span>
+      <span className="flex-1">Sentrix {status.version} is ready. Restart when it suits you, or it installs the next time you quit.</span>
+      <button className="btn-primary" onClick={() => desktop()?.installUpdate()}>Restart &amp; update</button>
+      <button className="btn-ghost" onClick={() => setDismissed(status.version)}>Later</button>
+    </div>
+  );
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useLocalState("sentrix.sidebar.collapsed", true);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -162,6 +178,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <HeaderBar onMenu={() => setMobileOpen(true)} onPalette={() => setPalette(true)} />
         <main id="main-scroll" tabIndex={-1} className="flex-1 overflow-y-auto rounded-[28px] focus:outline-none">
           <NoProviderBanner />
+          <UpdateBanner />
           <div className="mx-auto max-w-[1400px]">{children}</div>
         </main>
       </div>
