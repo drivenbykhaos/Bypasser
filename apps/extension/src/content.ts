@@ -17,7 +17,7 @@ type Editable = HTMLTextAreaElement | HTMLInputElement | HTMLElement;
 const CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
-.bar, .panel, .dot { position: fixed; z-index: 2147483647; }
+.bar, .panel, .dot, .widget, .widget-min { position: fixed; z-index: 2147483647; }
 .bar { display: flex; gap: 4px; padding: 5px; border-radius: 999px; background: rgba(12,12,13,.92); border: 1px solid rgba(255,255,255,.14);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 30px -8px rgba(139,0,0,.8); backdrop-filter: blur(16px); animation: in .16s ease-out both; }
 .bar button, .btn { all: unset; cursor: pointer; padding: 6px 11px; border-radius: 999px; font-size: 12.5px; color: #f2f3f5; transition: background .15s, transform .15s; }
@@ -27,6 +27,21 @@ const CSS = `
 .panel { width: 360px; max-height: 420px; display: flex; flex-direction: column; border-radius: 20px; color: #f2f3f5; font-size: 13.5px; line-height: 1.5;
   background: radial-gradient(70% 50% at 0% 0%, rgba(139,0,0,.35), transparent 70%), rgba(12,12,13,.96); border: 1px solid rgba(255,255,255,.14);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 24px 60px -16px rgba(0,0,0,.9), 0 0 40px -12px rgba(139,0,0,.7); animation: in .18s ease-out both; }
+.widget { width: 320px; display: flex; flex-direction: column; border-radius: 16px; color: #f2f3f5; font-size: 13.5px;
+  background: radial-gradient(70% 50% at 0% 0%, rgba(139,0,0,.35), transparent 70%), rgba(12,12,13,.96); border: 1px solid rgba(255,255,255,.14);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 24px 60px -16px rgba(0,0,0,.9), 0 0 40px -12px rgba(139,0,0,.7); animation: in .2s ease-out both; }
+.widget-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.08); cursor: move; user-select: none; }
+.widget-head .brand { width: 18px; height: 18px; padding: 0; border-radius: 999px; background: radial-gradient(circle at 35% 30%, #d01418, #8b0000 60%, #2a0000); }
+.widget-head .title { flex: 1; font-weight: 600; font-size: 13px; }
+.widget-min { width: 48px; height: 48px; border-radius: 999px; cursor: pointer; border: 1px solid rgba(255,255,255,.25);
+  background: radial-gradient(circle at 35% 30%, #d01418, #8b0000 60%, #2a0000); box-shadow: 0 0 20px rgba(200,20,20,.8); animation: in .2s ease-out both; display: flex; align-items: center; justify-content: center; }
+.widget-min:hover { box-shadow: 0 0 24px rgba(208,20,24,.95); transform: scale(1.05); }
+.widget-buttons { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; }
+.widget-btn { all: unset; cursor: pointer; flex: 1; min-width: 140px; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.05); color: #f2f3f5; font-size: 12px; font-weight: 500; text-align: center; transition: all .15s; }
+.widget-btn:hover { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.2); }
+.widget-btn.primary { background: linear-gradient(135deg, #a30d10, #8b0000); border-color: rgba(255,255,255,.14); }
+.widget-btn.primary:hover { filter: brightness(1.15); }
 .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.08); font-weight: 600; }
 .head .t { flex: 1; } .x { all: unset; cursor: pointer; width: 24px; height: 24px; text-align: center; border-radius: 999px; color: #a8aeb6; }
 .x:hover { background: rgba(255,255,255,.1); color: #fff; }
@@ -53,8 +68,17 @@ select.btn { padding: 5px 8px; border: 1px solid rgba(113,119,128,.5); backgroun
 let cfg: ExtConfig | null = null;
 let host: HTMLDivElement, root: ShadowRoot;
 let bar: HTMLDivElement | null = null, panel: HTMLDivElement | null = null, dot: HTMLButtonElement | null = null, offer: HTMLDivElement | null = null;
+let widget: HTMLDivElement | null = null, widgetMin: HTMLButtonElement | null = null;
 let showOriginal = true, translateStyle: "natural" | "formal" | "casual" | "academic" = "natural";
 let activeField: Editable | null = null;
+let widgetMinimized = false, widgetX = 0, widgetY = 0;
+const WIDGET_STORAGE_KEY = "sentrix.widget";
+const getWidgetPos = () => {
+  try { const p = JSON.parse(sessionStorage.getItem(WIDGET_STORAGE_KEY) || "{}"); return { x: p.x ?? 16, y: p.y ?? 16, minimized: p.minimized ?? false }; } catch { return { x: 16, y: 16, minimized: false }; }
+};
+const saveWidgetPos = () => {
+  try { sessionStorage.setItem(WIDGET_STORAGE_KEY, JSON.stringify({ x: widgetX, y: widgetY, minimized: widgetMinimized })); } catch { /* storage blocked */ }
+};
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) => {
   const e = document.createElement(tag);
@@ -112,6 +136,82 @@ function replaceSelection(ctx: SelCtx, text: string): boolean {
 // ---------- UI ----------
 function hideBar() { bar?.remove(); bar = null; }
 function closePanel() { panel?.remove(); panel = null; }
+
+// ---------- Floating Widget ----------
+function createWidget() {
+  const w = el("div", { cls: "widget", role: "region", ariaLabel: "Sentrix floating toolbar" } as any);
+  const head = el("div", { cls: "widget-head", role: "button", tabIndex: 0, ariaLabel: "Drag to move Sentrix widget" } as any);
+  head.append(el("span", { cls: "brand" }), el("span", { cls: "title", textContent: "Sentrix" }),
+    el("button", { cls: "x", textContent: "−", ariaLabel: "Minimize", onclick: toggleMinimize, style: "width:24px;height:24px;padding:0" } as any));
+
+  const btns = el("div", { cls: "widget-buttons" });
+  if (cfg!.translateEnabled) btns.append(el("button", { cls: "widget-btn", textContent: "Translate", onclick: () => handleWidgetAction("translate") } as any));
+  if (cfg!.writeEnabled) {
+    btns.append(el("button", { cls: "widget-btn", textContent: "Check", onclick: () => handleWidgetAction("check") } as any));
+    btns.append(el("button", { cls: "widget-btn", textContent: "Improve", onclick: () => handleWidgetAction("improve") } as any));
+  }
+
+  w.append(head, btns);
+
+  // Make draggable
+  let dragging = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
+  head.addEventListener("mousedown", (e) => {
+    if ((e.target as Element).closest(".x")) return; // don't drag on the minimize button
+    dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    startLeft = w.offsetLeft;
+    startTop = w.offsetTop;
+    e.preventDefault();
+  });
+
+  document.addEventListener("mousemove", (e) => {
+    if (!dragging || widgetMinimized) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    widgetX = Math.max(0, Math.min(window.innerWidth - w.offsetWidth, startLeft + dx));
+    widgetY = Math.max(0, Math.min(window.innerHeight - w.offsetHeight, startTop + dy));
+    w.style.left = `${widgetX}px`;
+    w.style.top = `${widgetY}px`;
+    saveWidgetPos();
+  });
+
+  document.addEventListener("mouseup", () => { dragging = false; });
+
+  return w;
+}
+
+function createWidgetMin() {
+  const btn = el("button", { cls: "widget-min", ariaLabel: "Expand Sentrix widget", title: "Sentrix" } as any);
+  btn.addEventListener("click", toggleMinimize);
+  return btn;
+}
+
+function toggleMinimize() {
+  widgetMinimized = !widgetMinimized;
+  if (widgetMinimized) {
+    widget?.remove();
+    widgetMin = createWidgetMin();
+    widgetMin!.style.left = `${widgetX}px`;
+    widgetMin!.style.top = `${widgetY}px`;
+    root.append(widgetMin);
+  } else {
+    widgetMin?.remove();
+    widget = createWidget();
+    widget!.style.left = `${widgetX}px`;
+    widget!.style.top = `${widgetY}px`;
+    root.append(widget);
+  }
+  saveWidgetPos();
+}
+
+function handleWidgetAction(action: string) {
+  const sel = currentSelection();
+  if (!sel || sel.text.trim().length < 2) return;
+  if (action === "translate") runTranslate(sel);
+  else if (action === "check") runCheck(sel.text, sel.rect, sel.editable ? { ctx: sel } : null);
+  else if (action === "improve") runImprove(sel);
+}
 
 function place(node: HTMLElement, rect: DOMRect, w: number, h: number) {
   const x = Math.min(Math.max(8, rect.left), window.innerWidth - w - 8);
@@ -330,6 +430,22 @@ async function boot() {
   cfg.targetLanguage ||= "en";
   if (!cfg.writeEnabled && !cfg.translateEnabled) return;
   mount();
+
+  // Initialize floating widget
+  const { x, y, minimized } = getWidgetPos();
+  widgetX = x; widgetY = y; widgetMinimized = minimized;
+  if (minimized) {
+    widgetMin = createWidgetMin();
+    widgetMin!.style.left = `${widgetX}px`;
+    widgetMin!.style.top = `${widgetY}px`;
+    root.append(widgetMin);
+  } else {
+    widget = createWidget();
+    widget!.style.left = `${widgetX}px`;
+    widget!.style.top = `${widgetY}px`;
+    root.append(widget);
+  }
+
   if (autoOffer) maybeOfferTranslation();
 
   document.addEventListener("mouseup", (e) => {
