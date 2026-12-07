@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowDown, ArrowUp, Maximize2, Mic, MicOff, SendHorizontal } from "lucide-react";
-import { getMode } from "@sentrix/shared";
+import { ArrowRight, BarChart3, Maximize2, Minus, TrendingDown, TrendingUp, Mic, MicOff, SendHorizontal } from "lucide-react";
+import { getMode, type AnalyticsReport } from "@sentrix/shared";
 import { api } from "../lib/api";
 import { useLoad, useReveal } from "../lib/hooks";
 import { useApp } from "../lib/state";
+import { fmtMinutes, pctChange } from "../lib/format";
 import { ProgressBar, ProgressRing } from "../components/ui";
 
 interface Assignment { id: string; title: string; subject: string | null; due_at: string | null; status: string; progress: number }
 interface Lesson { id: string; title: string; subject: string | null; status: string; created_at: string; reviewed_at: string | null }
-interface Progress { topics: { name: string; attempts: number; correct: number; reviewed_at: string | null }[]; focusThisWeek: { minutes: number; sessions: number } }
 
 const DAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const HOURS = Array.from({ length: 15 }, (_, i) => i + 8); // 8:00 – 22:00
@@ -112,8 +112,8 @@ function AssistantCard() {
         <Link to="/assistant" className="icon-btn" aria-label="Open the assistant"><Maximize2 className="h-4 w-4" /></Link>
       </div>
       <div className="flex flex-1 items-center justify-center py-4"><div className={`orb-ai h-28 w-28 ${listening ? "thinking" : ""}`} aria-hidden /></div>
-      <div className="mb-3 flex justify-center gap-2">
-        {TIPS.map(([l, t]) => <button key={l} onClick={() => ask(t)} title={t} className="tip-chip flex-1 whitespace-nowrap text-xs">{l}</button>)}
+      <div className="mb-3 flex flex-wrap justify-center gap-2 sm:flex-nowrap">
+        {TIPS.map(([l, t]) => <button key={l} onClick={() => ask(t)} title={t} className="tip-chip whitespace-nowrap !px-3.5 text-xs">{l}</button>)}
       </div>
       <form onSubmit={(e) => { e.preventDefault(); ask(text); }} className="ask-pill flex items-center gap-2 rounded-full p-1.5 pl-2 text-white">
         {Recognition && <button type="button" onClick={listen} className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/10" aria-label={listening ? "Listening" : "Speak your question"}>{listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}</button>}
@@ -125,41 +125,72 @@ function AssistantCard() {
   );
 }
 
+/** "Your week" — the last 7 days from Analytics, computed on this device. */
+function WeekSnapshot() {
+  const tz = -new Date().getTimezoneOffset();
+  const { data: r, loading } = useLoad(() => api.get<AnalyticsReport>(`/api/analytics?range=7&tz=${tz}`));
+  if (!r) return <section className="card glow-t p-6" aria-label="Your week" aria-busy={loading}><div className="skeleton h-40" /></section>;
+  const change = pctChange(r.totals.focusMinutes, r.totals.previous.focusMinutes);
+  const Trend = change == null || change === 0 ? Minus : change > 0 ? TrendingUp : TrendingDown;
+  const acc = r.quiz.attempts ? Math.round((r.quiz.correct / r.quiz.attempts) * 100) : null;
+  const max = Math.max(1, ...r.daily.map((d) => d.focusMinutes));
+  const today = r.daily.length - 1;
+  return (
+    <section className="reveal card glow-t p-5 sm:p-6" aria-labelledby="week-title">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="week-title" className="font-display text-xl font-medium">Your week</h2>
+        <Link to="/analytics" className="group inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-muted transition hover:bg-[var(--glass-strong)] hover:text-ink">
+          <BarChart3 className="h-3.5 w-3.5" aria-hidden /> Analytics <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" aria-hidden />
+        </Link>
+      </div>
+      <dl className="mt-4 grid grid-cols-3 divide-x divide-[rgb(var(--c-gun)/0.35)] text-center">
+        <div className="px-1"><dt className="sr-only">Focus time</dt><dd className="font-display text-2xl font-medium tabular-nums">{fmtMinutes(r.totals.focusMinutes)}</dd>
+          <dd className="mt-0.5 text-xs text-muted">Focus time</dd>
+          <dd className="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-[11px] text-faint"><Trend className="h-3 w-3 shrink-0" aria-hidden />{change == null ? (r.totals.focusMinutes ? "New this week" : "No sessions yet") : change === 0 ? "Same as last week" : <><span className="sr-only">{change > 0 ? "Up" : "Down"}</span>{`${change > 0 ? "+" : "−"}${Math.abs(change)}% vs last week`}</>}</dd></div>
+        <div className="px-1"><dt className="sr-only">Streak</dt><dd className="font-display text-2xl font-medium tabular-nums">{r.streak.current}<span className="text-base text-muted"> {r.streak.current === 1 ? "day" : "days"}</span></dd>
+          <dd className="mt-0.5 text-xs text-muted">Streak</dd><dd className="mt-1 text-[11px] text-faint">Best {r.streak.best}</dd></div>
+        <div className="px-1"><dt className="sr-only">Quiz accuracy</dt><dd className="font-display text-2xl font-medium tabular-nums">{acc == null ? "—" : `${acc}%`}</dd>
+          <dd className="mt-0.5 text-xs text-muted">Quiz accuracy</dd><dd className="mt-1 text-[11px] text-faint">{r.quiz.attempts ? `${r.quiz.correct}/${r.quiz.attempts} correct` : "Take a quiz"}</dd></div>
+      </dl>
+      <figure className="mt-5">
+        <figcaption className="sr-only">Focus time per day, last 7 days: {r.daily.map((d) => `${weekday(d.date)} ${fmtMinutes(d.focusMinutes)}`).join(", ")}</figcaption>
+        <ol className="flex h-20 items-end gap-2" aria-hidden>
+          {r.daily.map((d, i) => (
+            <li key={d.date} className="group relative flex h-full flex-1 flex-col items-center justify-end" title={`${weekday(d.date)}: ${fmtMinutes(d.focusMinutes)} focus`}>
+              <span className="pointer-events-none absolute -top-5 text-[10px] tabular-nums text-muted opacity-0 transition group-hover:opacity-100">{fmtMinutes(d.focusMinutes)}</span>
+              <span className="viz-bar w-full max-w-7 rounded-t-[4px] transition-[filter] group-hover:brightness-125"
+                style={{ height: `${Math.max(d.focusMinutes ? 6 : 2, (d.focusMinutes / max) * 100)}%`, background: d.focusMinutes ? "var(--viz-series)" : "var(--viz-empty)", animationDelay: `${i * 50}ms` }} />
+            </li>
+          ))}
+        </ol>
+        <div className="mt-1.5 flex gap-2 text-center text-[10px] text-faint" aria-hidden>
+          {r.daily.map((d, i) => <span key={d.date} className={`flex-1 ${i === today ? "font-semibold text-ink" : ""}`}>{i === today ? "Today" : weekday(d.date).slice(0, 2)}</span>)}
+        </div>
+      </figure>
+    </section>
+  );
+}
+const weekday = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: "short" });
+
 export default function Home() {
   const { mode } = useApp();
   const root = useReveal<HTMLDivElement>();
   const nav = useNavigate();
   const assignments = useLoad(() => api.get<Assignment[]>("/api/assignments"));
   const lessons = useLoad(() => api.get<Lesson[]>("/api/lessons"));
-  const progress = useLoad(() => api.get<Progress>("/api/progress"));
 
   const lessonList = lessons.data ?? [];
   const reviewed = lessonList.filter((l) => l.status === "reviewed").length;
   const pct = lessonList.length ? (reviewed / lessonList.length) * 100 : 0;
-  const topics = progress.data?.topics ?? [];
-  const attempts = topics.reduce((s, t) => s + t.attempts, 0);
-  const correct = topics.reduce((s, t) => s + t.correct, 0);
-  const focusHours = (progress.data?.focusThisWeek.minutes ?? 0) / 60;
   const hour = new Date().getHours();
   const hello = hour < 12 ? "Good morning!" : hour < 18 ? "Good afternoon!" : "Good evening!";
 
   return (
-    <div ref={root} className="grid gap-4 pb-4 lg:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr]">
+    <div ref={root} className="grid grid-cols-1 gap-4 pb-4 lg:grid-cols-[repeat(2,minmax(0,1fr))] xl:grid-cols-[repeat(3,minmax(0,1fr))]">
       <div className="lg:row-span-2"><CalendarCard assignments={assignments.data ?? []} /></div>
 
       <div className="flex flex-col gap-4">
-        <section className="reveal card glow-t grid grid-cols-2 divide-x divide-[rgb(var(--c-gun)/0.35)] py-6 text-center" aria-label="This week">
-          <div>
-            <div className="font-display text-3xl font-medium tabular-nums">{correct}/{attempts || 0}</div>
-            <div className="mt-1 text-muted">Practice correct</div>
-            <div className="mt-1 flex items-center justify-center gap-1 text-[11px] text-muted"><ArrowUp className="h-3 w-3 text-ok" aria-hidden />{topics.length} topics tracked</div>
-          </div>
-          <div>
-            <div className="font-display text-3xl font-medium tabular-nums">{focusHours.toFixed(1)}</div>
-            <div className="mt-1 text-muted">Focus hours</div>
-            <div className="mt-1 flex items-center justify-center gap-1 text-[11px] text-muted">{(progress.data?.focusThisWeek.sessions ?? 0) > 0 ? <ArrowUp className="h-3 w-3 text-ok" aria-hidden /> : <ArrowDown className="h-3 w-3 text-danger" aria-hidden />}{progress.data?.focusThisWeek.sessions ?? 0} sessions this week</div>
-          </div>
-        </section>
+        <WeekSnapshot />
 
         <section className="reveal card glow-l flex items-center justify-around gap-4 p-6" aria-label="Lessons">
           <div className="text-center"><div className="font-display text-3xl font-medium tabular-nums">{reviewed}/{lessonList.length}</div><div className="mt-1 text-ink/85">Lessons reviewed</div></div>

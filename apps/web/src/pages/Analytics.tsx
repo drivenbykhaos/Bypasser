@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, BarChart3, Brain, CalendarCheck, Clock, Download, Flame, Layers, Lock, MessageSquare, Minus, Sparkles, Target, TrendingDown, TrendingUp } from "lucide-react";
 import type { AnalyticsReport } from "@sentrix/shared";
 import { api } from "../lib/api";
+import { fmtInt, fmtMinutes, pctChange } from "../lib/format";
 import { useLoad, useLocalState, useReveal } from "../lib/hooks";
 import { ErrorBanner, PageHeader, Segmented, Skeleton } from "../components/ui";
 import { BarList, ChartFrame, ColumnChart, DataTable, Heatmap, SegmentBar } from "../components/charts";
@@ -10,8 +11,6 @@ import { BarList, ChartFrame, ColumnChart, DataTable, Heatmap, SegmentBar } from
 type Range = "7" | "30" | "90";
 type Metric = "focusMinutes" | "messages" | "aiRequests" | "notes";
 
-const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${Math.round(m % 60)}m` : ""}`);
-const fmtInt = (n: number) => Math.round(n).toLocaleString();
 const METRICS: Record<Metric, { label: string; format: (n: number) => string; empty: string }> = {
   focusMinutes: { label: "Focus time", format: fmtMinutes, empty: "Finish a focus session in Study Center to see it here." },
   messages: { label: "Questions asked", format: fmtInt, empty: "Ask the Assistant something to start this chart." },
@@ -145,7 +144,7 @@ function Delta({ now, prev }: { now: number; prev: number }) {
   const span = "prior period";
   if (prev === 0 && now === 0) return <div className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Minus className="h-3 w-3" aria-hidden /> Same as {span}</div>;
   if (prev === 0) return <div className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Sparkles className="h-3 w-3" aria-hidden /> New this period</div>;
-  const pct = Math.round(((now - prev) / prev) * 100);
+  const pct = pctChange(now, prev) ?? 0;
   const Icon = pct > 0 ? TrendingUp : pct < 0 ? TrendingDown : Minus;
   return <div className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Icon className="h-3 w-3" aria-hidden />{pct === 0 ? `Same as ${span}` : `${pct > 0 ? "Up" : "Down"} ${Math.abs(pct)}% vs ${span}`}</div>;
 }
