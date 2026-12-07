@@ -7,6 +7,7 @@ import { useLoad, useReveal } from "../lib/hooks";
 import { useApp } from "../lib/state";
 import { fmtMinutes, pctChange } from "../lib/format";
 import { ProgressBar, ProgressRing } from "../components/ui";
+import { MiniBars } from "../components/charts";
 
 interface Assignment { id: string; title: string; subject: string | null; due_at: string | null; status: string; progress: number }
 interface Lesson { id: string; title: string; subject: string | null; status: string; created_at: string; reviewed_at: string | null }
@@ -133,8 +134,6 @@ function WeekSnapshot() {
   const change = pctChange(r.totals.focusMinutes, r.totals.previous.focusMinutes);
   const Trend = change == null || change === 0 ? Minus : change > 0 ? TrendingUp : TrendingDown;
   const acc = r.quiz.attempts ? Math.round((r.quiz.correct / r.quiz.attempts) * 100) : null;
-  const max = Math.max(1, ...r.daily.map((d) => d.focusMinutes));
-  const today = r.daily.length - 1;
   return (
     <section className="reveal card glow-t p-5 sm:p-6" aria-labelledby="week-title">
       <div className="flex items-center justify-between gap-3">
@@ -152,25 +151,10 @@ function WeekSnapshot() {
         <div className="px-1"><dt className="sr-only">Quiz accuracy</dt><dd className="font-display text-2xl font-medium tabular-nums">{acc == null ? "—" : `${acc}%`}</dd>
           <dd className="mt-0.5 text-xs text-muted">Quiz accuracy</dd><dd className="mt-1 text-[11px] text-faint">{r.quiz.attempts ? `${r.quiz.correct}/${r.quiz.attempts} correct` : "Take a quiz"}</dd></div>
       </dl>
-      <figure className="mt-5">
-        <figcaption className="sr-only">Focus time per day, last 7 days: {r.daily.map((d) => `${weekday(d.date)} ${fmtMinutes(d.focusMinutes)}`).join(", ")}</figcaption>
-        <ol className="flex h-20 items-end gap-2" aria-hidden>
-          {r.daily.map((d, i) => (
-            <li key={d.date} className="group relative flex h-full flex-1 flex-col items-center justify-end" title={`${weekday(d.date)}: ${fmtMinutes(d.focusMinutes)} focus`}>
-              <span className="pointer-events-none absolute -top-5 text-[10px] tabular-nums text-muted opacity-0 transition group-hover:opacity-100">{fmtMinutes(d.focusMinutes)}</span>
-              <span className="viz-bar w-full max-w-7 rounded-t-[4px] transition-[filter] group-hover:brightness-125"
-                style={{ height: `${Math.max(d.focusMinutes ? 6 : 2, (d.focusMinutes / max) * 100)}%`, background: d.focusMinutes ? "var(--viz-series)" : "var(--viz-empty)", animationDelay: `${i * 50}ms` }} />
-            </li>
-          ))}
-        </ol>
-        <div className="mt-1.5 flex gap-2 text-center text-[10px] text-faint" aria-hidden>
-          {r.daily.map((d, i) => <span key={d.date} className={`flex-1 ${i === today ? "font-semibold text-ink" : ""}`}>{i === today ? "Today" : weekday(d.date).slice(0, 2)}</span>)}
-        </div>
-      </figure>
+      <div className="mt-5"><MiniBars days={r.daily.map((d) => ({ date: d.date, value: d.focusMinutes }))} format={fmtMinutes} label="Focus time per day, last 7 days" /></div>
     </section>
   );
 }
-const weekday = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: "short" });
 
 export default function Home() {
   const { mode } = useApp();

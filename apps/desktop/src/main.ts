@@ -12,7 +12,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import * as updater from "./updater";
-import { clampOpacity, DEFAULT_SHORTCUTS, findExcludedWindow, isAppUrl, isSafeExternalUrl, OVERLAY_SIZE, sanitizeShortcuts, type ShortcutMap } from "./logic";
+import { sanitizeRoute, clampOpacity, DEFAULT_SHORTCUTS, findExcludedWindow, isAppUrl, isSafeExternalUrl, OVERLAY_SIZE, sanitizeShortcuts, type ShortcutMap } from "./logic";
 
 let server: UtilityProcess | null = null;
 let origin = "";
@@ -85,10 +85,10 @@ function harden(win: BrowserWindow) {
   win.webContents.on("will-attach-webview", (e) => e.preventDefault());
 }
 
-function createMain() {
+function createMain(route = "/") {
   mainWin = new BrowserWindow({ width: 1440, height: 920, minWidth: 900, minHeight: 600, show: false, backgroundColor: "#080808", title: "Sentrix", autoHideMenuBar: true, webPreferences: webPrefs });
   harden(mainWin);
-  mainWin.loadURL(`${origin}/`);
+  mainWin.loadURL(route === "/" ? `${origin}/` : `${origin}/#${route}`);
   mainWin.once("ready-to-show", () => mainWin?.show());
   mainWin.on("closed", () => { mainWin = null; });
 }
@@ -107,9 +107,16 @@ function createOverlay() {
   harden(overlay);
   overlay.loadURL(`${origin}/#/overlay`);
   overlay.on("closed", () => { overlay = null; });
+  // Let the page re-read settings changed in the main window while the overlay was hidden.
+  overlay.on("show", () => overlay?.webContents.send("sx:shown"));
 }
 
-function showMain() { if (!mainWin) createMain(); else { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } }
+function showMain(route?: string) {
+  if (!mainWin) return createMain(route);
+  if (mainWin.isMinimized()) mainWin.restore();
+  mainWin.show(); mainWin.focus();
+  if (route) mainWin.webContents.send("sx:navigate", route);
+}
 function toggleOverlay() {
   if (excludedActive) return notifyExcluded();
   if (!overlay) createOverlay();
@@ -202,7 +209,7 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: capturing ? "● Capturing screen…" : excludedActive ? `Paused: ${excludedActive} is open` : "Sentrix is ready", enabled: false },
     { type: "separator" },
-    { label: "Open Sentrix", click: showMain },
+    { label: "Open Sentrix", click: () => showMain() },
     { label: "Show / hide overlay", accelerator: shortcuts.toggleOverlay || undefined, click: toggleOverlay, enabled: !excludedActive },
     { label: "Quit", click: () => app.quit() },
   ]));
@@ -245,7 +252,7 @@ function registerIpc() {
   handle("sx:overlay:toggle", () => toggleOverlay());
   handle("sx:overlay:hide", () => overlay?.hide());
   handle("sx:window:minimize", (e) => BrowserWindow.fromWebContents(e.sender)?.minimize());
-  handle("sx:main:open", () => showMain());
+  handle("sx:main:open", (_e, route: unknown) => showMain(sanitizeRoute(route) ?? undefined));
   handle("sx:shortcuts", (_e, map: unknown) => ({ failed: registerShortcuts(sanitizeShortcuts(map)) }));
   handle("sx:update:status", () => updater.getStatus());
   handle("sx:update:check", () => updater.check());

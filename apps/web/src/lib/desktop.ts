@@ -11,7 +11,11 @@ export interface DesktopBridge {
   toggleOverlay(): Promise<void>;
   minimize(): Promise<void>;
   hideOverlay(): Promise<void>;
-  openMain(): Promise<void>;
+  /** Opens the main window, optionally at an allow-listed page such as "/analytics". */
+  openMain(route?: string): Promise<void>;
+  onNavigate?(cb: (route: string) => void): () => void;
+  /** Fired when this window is shown again (e.g. the overlay is toggled on). */
+  onShown?(cb: () => void): () => void;
   updateShortcuts(map: Record<string, string>): Promise<{ failed: string[] }>;
   onCaptureRequested(cb: () => void): () => void;
   onCaptureState(cb: (active: boolean) => void): () => void;

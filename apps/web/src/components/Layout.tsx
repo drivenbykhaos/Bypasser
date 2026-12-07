@@ -154,6 +154,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const { mode } = useApp();
   const focusMode = mode === "focus";
 
+  // Desktop: the overlay can ask the main window to open a page (allow-listed by the main process).
+  const navigate = useNavigate();
+  useEffect(() => desktop()?.onNavigate?.((route) => navigate(route)), [navigate]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); }

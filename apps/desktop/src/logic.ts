@@ -55,3 +55,13 @@ export function isAppUrl(url: string, origin: string): boolean {
 
 export const OVERLAY_SIZE = { normal: { width: 420, height: 640 }, compact: { width: 360, height: 260 } } as const;
 export const clampOpacity = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0.4, v)) : 0.96);
+
+/** Pages another window (the overlay) may open in the main window. Anything else is ignored. */
+export const OPENABLE_ROUTES = ["/", "/analytics", "/study", "/assistant", "/lens", "/settings"] as const;
+export function sanitizeRoute(input: unknown): string | null {
+  if (typeof input !== "string" || input.length > 64) return null;
+  const [path, query = ""] = input.split("?");
+  if (!(OPENABLE_ROUTES as readonly string[]).includes(path)) return null;
+  if (!query) return path;
+  return path === "/settings" && /^tab=[a-z]{1,20}$/.test(query) ? `${path}?${query}` : path;
+}

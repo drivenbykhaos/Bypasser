@@ -32,3 +32,15 @@ describe("desktop logic", () => {
     expect(clampOpacity("x")).toBe(0.96);
   });
 });
+
+import { sanitizeRoute } from "../src/logic";
+describe("sanitizeRoute", () => {
+  it("allows known pages and a settings tab, nothing else", () => {
+    expect(sanitizeRoute("/analytics")).toBe("/analytics");
+    expect(sanitizeRoute("/settings?tab=usage")).toBe("/settings?tab=usage");
+    expect(sanitizeRoute("/analytics?x=1")).toBe("/analytics");
+    expect(sanitizeRoute("/settings?tab=<script>")).toBe("/settings");
+    for (const bad of ["https://evil.example", "//evil.example", "javascript:alert(1)", "/unknown", "", 42, null, "/analytics/../x", "/" + "a".repeat(80)])
+      expect(sanitizeRoute(bad)).toBeNull();
+  });
+});

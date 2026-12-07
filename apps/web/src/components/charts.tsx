@@ -183,3 +183,27 @@ export function SegmentBar({ segments }: { segments: { label: string; value: num
     </div>
   );
 }
+
+/** Tiny 7-day column chart (HTML). Hover shows the value; screen readers get the full list. */
+export function MiniBars({ days, format, label, height = 80 }: { days: { date: string; value: number }[]; format: (n: number) => string; label: string; height?: number }) {
+  const max = Math.max(1, ...days.map((d) => d.value));
+  const today = days.length - 1;
+  const weekday = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: "short" });
+  return (
+    <figure>
+      <figcaption className="sr-only">{label}: {days.map((d) => `${weekday(d.date)} ${format(d.value)}`).join(", ")}</figcaption>
+      <ol className="flex items-end gap-2" style={{ height }} aria-hidden>
+        {days.map((d, i) => (
+          <li key={d.date} className="group relative flex h-full flex-1 flex-col items-center justify-end" title={`${weekday(d.date)}: ${format(d.value)}`}>
+            <span className="pointer-events-none absolute -top-4 whitespace-nowrap text-[10px] tabular-nums text-muted opacity-0 transition group-hover:opacity-100">{format(d.value)}</span>
+            <span className="viz-bar w-full max-w-7 rounded-t-[4px] transition-[filter] group-hover:brightness-125"
+              style={{ height: `${Math.max(d.value ? 6 : 2, (d.value / max) * 100)}%`, background: d.value ? "var(--viz-series)" : "var(--viz-empty)", animationDelay: `${i * 50}ms` }} />
+          </li>
+        ))}
+      </ol>
+      <div className="mt-1.5 flex gap-2 text-center text-[10px] text-faint" aria-hidden>
+        {days.map((d, i) => <span key={d.date} className={`flex-1 ${i === today ? "font-semibold text-ink" : ""}`}>{i === today ? "Today" : weekday(d.date).slice(0, 2)}</span>)}
+      </div>
+    </figure>
+  );
+}

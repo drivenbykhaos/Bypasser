@@ -80,6 +80,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { load().catch(() => undefined); }, [load]);
 
+  // Desktop: the overlay and main window are separate pages sharing one server. Re-read settings when a window
+  // comes back into view so a change made in one (theme, accent, overlay options) shows up in the other.
+  useEffect(() => {
+    const d = desktop();
+    if (!d) return;
+    let last = 0;
+    const refresh = () => { if (Date.now() - last < 1500) return; last = Date.now(); load().catch(() => undefined); };
+    window.addEventListener("focus", refresh);
+    const off = d.onShown?.(refresh);
+    return () => { window.removeEventListener("focus", refresh); off?.(); };
+  }, [load]);
+
   // Desktop app: register the saved global shortcuts and expose the cleanup hook used on sleep/shutdown.
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
