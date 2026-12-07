@@ -42,8 +42,11 @@ npm run dev:desktop
 ```
 
 Builds the server and web app, then starts Electron. The app runs its own server on a free loopback port and
-stores data in your OS user-data folder (`…/Sentrix/data`). Packaging installers (electron-builder or similar)
-is not set up yet.
+stores data in your OS user-data folder (`…/Sentrix/data`).
+
+**Installers** (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`/`.deb`): `npm run dist:linux -w @sentrix/desktop`
+(or `dist:win` / `dist:mac` on those systems), or run the *Desktop installers* GitHub Action. See
+[docs/installers.md](docs/installers.md) for signing and releases.
 
 ### Browser extension
 
@@ -84,7 +87,8 @@ Copy `.env.example` to `.env`. Important variables:
 - Helmet security headers with a strict CSP, HSTS over HTTPS, rate limits (API / AI / auth), zod validation on every
   input, parameterized SQL everywhere, request-size limits.
 - Electron: context isolation, sandboxed renderers, no Node in pages, validated IPC from the app origin only,
-  external links limited to https, web permission requests denied.
+  external links limited to https, web permission requests denied; packaged builds disable RunAsNode and other
+  risky fuses, and the server runs in a `utilityProcess`.
 - Screenshots are analysed and discarded; they are never written to disk or history. History, memory and retention
   are user-controlled. See the in-app **Privacy & Terms** page (privacy, terms, refund and acceptable-use policies).
 

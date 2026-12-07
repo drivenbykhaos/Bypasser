@@ -2,8 +2,14 @@
   "name": "sentrix",
   "private": true,
   "version": "0.1.0",
-  "description": "Sentrix — My Workspace. My Intelligence. AI desktop companion, learning assistant and screen intelligence platform.",
-  "workspaces": ["packages/*", "apps/server", "apps/web", "apps/desktop", "apps/extension"],
+  "description": "Sentrix \u2014 My Workspace. My Intelligence. AI desktop companion, learning assistant and screen intelligence platform.",
+  "workspaces": [
+    "packages/*",
+    "apps/server",
+    "apps/web",
+    "apps/desktop",
+    "apps/extension"
+  ],
   "scripts": {
     "dev": "npm run dev -w @sentrix/server & npm run dev -w @sentrix/web",
     "dev:server": "npm run dev -w @sentrix/server",
@@ -12,7 +18,10 @@
     "build": "npm run build -w @sentrix/shared && npm run build -w @sentrix/server && npm run build -w @sentrix/web && npm run build -w @sentrix/extension && npm run build -w @sentrix/desktop",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "start": "npm run start -w @sentrix/server"
+    "start": "npm run start -w @sentrix/server",
+    "dist:desktop": "npm run dist -w @sentrix/desktop"
   },
-  "engines": { "node": ">=22.13" }
+  "engines": {
+    "node": ">=22.13"
+  }
 }

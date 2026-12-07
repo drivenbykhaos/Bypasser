@@ -2,8 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 // Load .env from the repo root or cwd if present (Node 22 built-in; no dotenv dependency).
-for (const p of [path.resolve(process.cwd(), ".env"), path.resolve(process.cwd(), "../../.env")]) {
-  if (fs.existsSync(p)) { process.loadEnvFile(p); break; }
+// The desktop app sets SENTRIX_NO_DOTENV so a stray .env in the working directory can't change its config.
+if (process.env.SENTRIX_NO_DOTENV !== "1") {
+  for (const p of [path.resolve(process.cwd(), ".env"), path.resolve(process.cwd(), "../../.env")]) {
+    if (fs.existsSync(p)) { process.loadEnvFile(p); break; }
+  }
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);

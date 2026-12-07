@@ -1,0 +1,14 @@
+Sentrix — End User Notice
+
+Sentrix runs on your computer. Your notes, documents, settings and encrypted API keys are stored locally in
+your user data folder. Screenshots are analysed and discarded; Sentrix does not record your screen,
+microphone or camera.
+
+AI features send the text or images you submit to the AI provider whose API key you add, under that
+provider's terms. Sentrix itself is free; any AI usage is billed by your provider.
+
+Sentrix does not bypass device or browser security, does not evade or disable monitoring software, does not
+auto-complete graded assessments, and does not run alongside secure testing apps such as Bluebook.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. Full privacy, terms and refund policies are
+available in the app under Privacy & Terms.

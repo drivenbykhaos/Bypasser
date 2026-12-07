@@ -1,19 +1,18 @@
 /**
  * Sentrix desktop (Electron main process).
- * - Starts the local Sentrix server (Electron's bundled Node via ELECTRON_RUN_AS_NODE) on a free loopback port.
+ * - Starts the local Sentrix server in an Electron utilityProcess on a free loopback port.
  * - Main window + frameless always-on-top overlay that follows you across apps.
  * - Global shortcuts, tray, permission-gated screen capture with a visible indicator.
  * - Session cleanup and quit on sleep / lock / lid close / shutdown. Sentrix never relaunches itself on wake.
  * - Hidden and capture-blocked while a secure testing app (Bluebook, lockdown browsers, proctoring) is open.
  */
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, systemPreferences, Tray, type IpcMainInvokeEvent } from "electron";
-import { spawn, type ChildProcess } from "node:child_process";
+import { app, BrowserWindow, utilityProcess, type UtilityProcess, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, systemPreferences, Tray, type IpcMainInvokeEvent } from "electron";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { clampOpacity, DEFAULT_SHORTCUTS, findExcludedWindow, isAppUrl, isSafeExternalUrl, OVERLAY_SIZE, sanitizeShortcuts, type ShortcutMap } from "./logic";
 
-let server: ChildProcess | null = null;
+let server: UtilityProcess | null = null;
 let origin = "";
 let mainWin: BrowserWindow | null = null;
 let overlay: BrowserWindow | null = null;
@@ -42,23 +41,24 @@ function freePort(): Promise<number> {
 }
 
 async function startServer(): Promise<string> {
-  const entry = resolveFirst(process.env.SENTRIX_SERVER_ENTRY, path.join(process.resourcesPath ?? "", "server/index.js"), path.join(appRoot, "../server/dist/index.js"));
+  const entry = resolveFirst(process.env.SENTRIX_SERVER_ENTRY, path.join(process.resourcesPath ?? "", "server/index.cjs"), path.join(appRoot, "build/server/index.cjs"));
   const webDist = resolveFirst(process.env.SENTRIX_WEB_DIST, path.join(process.resourcesPath ?? "", "web"), path.join(appRoot, "../web/dist"));
-  if (!entry) throw new Error("Sentrix server bundle not found. Run `npm run build -w @sentrix/server` first.");
+  if (!entry) throw new Error("Sentrix server bundle not found. Run `npm run build -w @sentrix/desktop` first.");
   if (!webDist) throw new Error("Sentrix web app not built. Run `npm run build -w @sentrix/web` first.");
   const port = await freePort();
-  server = spawn(process.execPath, [entry], {
+  server = utilityProcess.fork(entry, [], {
     cwd: path.dirname(entry),
+    serviceName: "Sentrix server",
+    stdio: "pipe",
     env: {
       ...process.env,
-      ELECTRON_RUN_AS_NODE: "1",
+      SENTRIX_NO_DOTENV: "1",
       NODE_NO_WARNINGS: "1",
       SENTRIX_HOST: "127.0.0.1",
       SENTRIX_PORT: String(port),
       SENTRIX_DATA_DIR: path.join(app.getPath("userData"), "data"),
       SENTRIX_WEB_DIST: webDist,
     },
-    stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout?.on("data", (d) => process.stdout.write(`[server] ${d}`));
   server.stderr?.on("data", (d) => process.stderr.write(`[server] ${d}`));

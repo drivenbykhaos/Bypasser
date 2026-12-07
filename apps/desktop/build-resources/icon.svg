@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a1a1d"/><stop offset=".55" stop-color="#0b0b0c"/><stop offset="1" stop-color="#1c0505"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="#b31212" stop-opacity=".55"/><stop offset="1" stop-color="#8b0000" stop-opacity="0"/></radialGradient>
+    <radialGradient id="orb" cx=".42" cy=".38" r=".62"><stop offset="0" stop-color="#e0262a"/><stop offset=".45" stop-color="#8b0000"/><stop offset=".85" stop-color="#2a0000"/><stop offset="1" stop-color="#0b0b0c"/></radialGradient>
+    <radialGradient id="spec" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5f6f8"/><stop offset="1" stop-color="#9aa0a8"/></linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#bg)"/>
+  <rect x="64.5" y="64.5" width="895" height="895" rx="207.5" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="3"/>
+  <circle cx="512" cy="540" r="380" fill="url(#glow)"/>
+  <circle cx="512" cy="520" r="250" fill="url(#orb)"/>
+  <circle cx="512" cy="520" r="250" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="4"/>
+  <ellipse cx="460" cy="380" rx="120" ry="62" fill="url(#spec)"/>
+  <g fill="url(#silver)" transform="translate(15 0)">
+    <rect x="352" y="478" width="30" height="84" rx="15"/><rect x="417" y="430" width="30" height="180" rx="15"/>
+    <rect x="482" y="390" width="30" height="260" rx="15"/><rect x="547" y="430" width="30" height="180" rx="15"/>
+    <rect x="612" y="478" width="30" height="84" rx="15"/>
+  </g>
+</svg>

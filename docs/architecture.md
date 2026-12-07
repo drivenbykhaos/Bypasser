@@ -5,7 +5,7 @@
 │ main.ts: windows, tray, shortcuts, capture,│      │ content.ts: selection toolbar, │
 │ powerMonitor cleanup, exclusion watcher    │      │ field checker (shadow DOM)     │
 │ preload.ts → window.sentrixDesktop (IPC)   │      │ background.ts: token + fetch   │
-│ spawns server with ELECTRON_RUN_AS_NODE    │      └──────────────┬─────────────────┘
+│ runs server in a utilityProcess            │      └──────────────┬─────────────────┘
 └──────────────┬─────────────────────────────┘                     │ Bearer stx_… (allow-listed routes)
                │ loads http://127.0.0.1:<port>                      │
 ┌──────────────▼────────────────────────────────────────────────────▼──────────────┐
