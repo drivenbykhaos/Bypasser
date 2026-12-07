@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAt, excludeMatchPatterns, isAllowedRoute, isExcludedUrl, isPairingToken, isSensitiveField, isSiteDisabled, normalizeServerUrl } from "../src/lib";
+import { applyAt, baseLang, excludeMatchPatterns, isAllowedRoute, isExcludedUrl, isPairingToken, isSensitiveField, isSiteDisabled, normalizeServerUrl, shouldOfferTranslation } from "../src/lib";
 
 describe("extension helpers", () => {
   it("never runs on secure testing sites", () => {
@@ -35,5 +35,14 @@ describe("extension helpers", () => {
     expect(applyAt("I recieve it", { start: 2, end: 9, original: "recieve", replacement: "receive" })).toBe("I receive it");
     expect(applyAt("I got recieve", { start: 2, end: 9, original: "recieve", replacement: "receive" })).toBe("I got receive");
     expect(applyAt("nothing here", { start: 0, end: 3, original: "xyz", replacement: "a" })).toBeNull();
+  });
+  it("offers page translation only when the declared language differs from the target", () => {
+    expect(baseLang("pt-BR")).toBe("pt");
+    expect(baseLang("zh-TW")).toBe("zh-hant");
+    expect(baseLang("zh-CN")).toBe("zh-hans");
+    expect(shouldOfferTranslation("es", "en")).toBe(true);
+    expect(shouldOfferTranslation("en-GB", "en")).toBe(false);
+    expect(shouldOfferTranslation("zh-Hans", "zh-CN")).toBe(false);
+    expect(shouldOfferTranslation("", "en")).toBe(false); // undeclared: never guess
   });
 });

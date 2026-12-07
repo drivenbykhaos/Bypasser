@@ -58,7 +58,10 @@ npm run build -w @sentrix/extension
 
 1. In Chrome open `chrome://extensions`, turn on **Developer mode**, **Load unpacked** → `apps/extension/dist`.
 2. In Sentrix: **Command Center → Browser extension → Create token**. Paste it into the extension's options page.
-3. Select text on any site for **Translate / Check / Improve**, or click the red dot that appears in text fields.
+3. Select text on any site for **Translate / Check / Improve / Rewrite** (rewrite, shorten, expand, simplify, fix grammar, change tone), or click the red dot that appears in text fields.
+4. **Translate this page** from the popup, the page's right-click menu or `Alt+Shift+P`. The translation opens in a side panel; the page itself isn't changed.
+5. Shortcuts (change them at `chrome://extensions/shortcuts`): `Alt+Shift+T` translate selection, `Alt+Shift+W` check selection, `Alt+Shift+P` translate page.
+6. With **Auto-translate** on in Sentrix's Translate settings, pages that declare a different language get a one-click offer. Nothing is sent until you click it.
 
 ## What needs what
 

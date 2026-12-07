@@ -13,6 +13,10 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
   else if (status.excluded) { state.textContent = "Off: secure testing site. Sentrix never runs here."; state.className = "warn"; $("toggleRow").hidden = true; }
   else {
     toggle.checked = !status.disabled;
+    if (status.paired && !status.disabled) {
+      const tp = $<HTMLButtonElement>("tpage"); tp.hidden = false;
+      tp.onclick = async () => { if (tab?.id) await chrome.tabs.sendMessage(tab.id, { type: "context-action", action: "translate-page", text: "" }).catch(() => undefined); window.close(); };
+    }
     state.textContent = !status.paired ? "Not paired yet — open Settings." : status.disabled ? "Turned off on this site." : "Active on this site.";
     state.className = !status.paired ? "warn" : status.disabled ? "muted" : "ok";
     toggle.onchange = async () => {

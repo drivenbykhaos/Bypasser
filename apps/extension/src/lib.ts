@@ -1,5 +1,5 @@
 /** Pure helpers shared by the extension's scripts (no chrome.* calls, unit-tested). */
-import { detectPlatformFromUrl, PLATFORMS } from "@sentrix/shared";
+import { detectPlatformFromUrl, languageName, PLATFORMS } from "@sentrix/shared";
 
 export interface ExtConfig { serverUrl: string; token: string; disabledSites: string[]; writeEnabled: boolean; translateEnabled: boolean; targetLanguage: string }
 export const DEFAULT_CONFIG: ExtConfig = { serverUrl: "http://127.0.0.1:8787", token: "", disabledSites: [], writeEnabled: true, translateEnabled: true, targetLanguage: "" }; // "" = use the language set in Sentrix
@@ -56,3 +56,24 @@ export function applyAt(text: string, s: { start: number; end: number; original:
   const i = text.indexOf(s.original);
   return i === -1 ? null : text.slice(0, i) + s.replacement + text.slice(i + s.original.length);
 }
+
+/** Base language of a BCP-47 tag ("pt-BR" -> "pt"); Chinese keeps its script ("zh-Hant"). */
+export function baseLang(tag: string): string {
+  const t = tag.trim().toLowerCase();
+  if (!t) return "";
+  if (t.startsWith("zh")) return /hant|tw|hk|mo/.test(t) ? "zh-hant" : "zh-hans";
+  return t.split(/[-_]/)[0];
+}
+/** Offer a page translation only when the page declares a language that differs from the target. */
+export function shouldOfferTranslation(pageLang: string, target: string): boolean {
+  const a = baseLang(pageLang), b = baseLang(target);
+  return !!a && !!b && a !== b;
+}
+export const langLabel = (tag: string) => { const b = baseLang(tag); return languageName(b === "zh-hans" ? "zh-Hans" : b === "zh-hant" ? "zh-Hant" : b); };
+
+/** Selection-toolbar rewrite actions (a subset of the server's REWRITE_ACTIONS). */
+export const TOOLBAR_REWRITES = [
+  { action: "rewrite", label: "Rewrite" }, { action: "shorten", label: "Shorten" }, { action: "expand", label: "Expand" },
+  { action: "simplify", label: "Simplify" }, { action: "fix-grammar", label: "Fix grammar" }, { action: "change-tone", label: "Change tone" },
+] as const;
+export const TOOLBAR_TONES = ["professional", "casual", "friendly", "academic", "formal", "persuasive", "confident", "neutral"] as const;

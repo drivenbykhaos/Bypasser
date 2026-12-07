@@ -1,10 +1,11 @@
 /**
- * Content script: a selection toolbar (Translate / Check / Improve) and a checker for text fields.
+ * Content script: a selection toolbar (Translate / Check / Improve / Rewrite), a checker for text fields,
+ * page translation (shown beside the page, never replacing it) and an opt-in auto-translate offer.
  * - Never runs on secure testing sites (manifest exclude_matches + runtime check) or sites you disabled.
  * - Never reads password, payment or one-time-code fields, and never submits anything.
  * - All server text is rendered with textContent (no HTML injection). UI lives in a closed shadow root.
  */
-import { applyAt, hostOf, isExcludedUrl, isSensitiveField, isSiteDisabled, type ExtConfig } from "./lib";
+import { applyAt, hostOf, isExcludedUrl, isSensitiveField, isSiteDisabled, langLabel, shouldOfferTranslation, TOOLBAR_REWRITES, TOOLBAR_TONES, type ExtConfig } from "./lib";
 
 declare const __SX_SHADOW_MODE__: "open" | "closed";
 type Api = { ok: boolean; status: number; data?: any; error?: string };
@@ -31,6 +32,10 @@ const CSS = `
 .x:hover { background: rgba(255,255,255,.1); color: #fff; }
 .body { overflow: auto; padding: 12px; } .muted { color: #a8aeb6; font-size: 12px; } .err { color: #ff8a8a; }
 .item { padding: 9px 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); margin-bottom: 8px; background: rgba(255,255,255,.03); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .chip[aria-pressed="true"] { background: rgba(208,20,24,.35); }
+select.btn { padding: 5px 8px; border: 1px solid rgba(113,119,128,.5); background: #141416; }
+.offer { position: fixed; z-index: 2147483647; right: 16px; top: 16px; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 999px; color: #f2f3f5; font-size: 12.5px;
+  background: rgba(12,12,13,.94); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 10px 30px -8px rgba(139,0,0,.8); animation: in .2s ease-out both; }
 .del { color: #ff8a8a; text-decoration: line-through; } .add { color: #86efac; }
 .row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .primary { background: linear-gradient(135deg, #a30d10, #8b0000); border: 1px solid rgba(255,255,255,.14); }
@@ -47,7 +52,8 @@ const CSS = `
 
 let cfg: ExtConfig | null = null;
 let host: HTMLDivElement, root: ShadowRoot;
-let bar: HTMLDivElement | null = null, panel: HTMLDivElement | null = null, dot: HTMLButtonElement | null = null;
+let bar: HTMLDivElement | null = null, panel: HTMLDivElement | null = null, dot: HTMLButtonElement | null = null, offer: HTMLDivElement | null = null;
+let showOriginal = true, translateStyle: "natural" | "formal" | "casual" | "academic" = "natural";
 let activeField: Editable | null = null;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) => {
@@ -122,10 +128,11 @@ function showBar(ctx: SelCtx) {
   if (cfg!.writeEnabled) {
     b.append(el("button", { textContent: "Check", onclick: () => runCheck(ctx.text, ctx.rect, ctx.editable ? { ctx } : null) }));
     b.append(el("button", { textContent: "Improve", onclick: () => runImprove(ctx) }));
+    b.append(el("button", { textContent: "Rewrite…", onclick: () => runRewrite(ctx, "rewrite") }));
   }
   b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the page selection
   root.append(b);
-  place(b, ctx.rect, 260, 40);
+  place(b, ctx.rect, 340, 40);
   bar = b;
 }
 
@@ -157,17 +164,69 @@ async function runTranslate(ctx: SelCtx) {
   );
 }
 
-async function runImprove(ctx: SelCtx) {
-  const body = openPanel("Improve clarity", ctx.rect);
-  const r = await api("POST", "/api/write/rewrite", { text: ctx.text.slice(0, 30_000), action: "clarity" });
-  if (!r.ok) return fail(body, r.error);
+const runImprove = (ctx: SelCtx) => runRewrite(ctx, "clarity");
+
+/** Rewrite the selection with one action; the panel lets you switch action (and tone) and re-run. */
+async function runRewrite(ctx: SelCtx, action: string, tone: string = "neutral") {
+  const label = action === "clarity" ? "Improve clarity" : TOOLBAR_REWRITES.find((r) => r.action === action)?.label ?? "Rewrite";
+  const body = openPanel(label, ctx.rect);
+  const chips = el("div", { cls: "chips", role: "group", ariaLabel: "Rewrite action" } as any,
+    ...TOOLBAR_REWRITES.map((r) => el("button", { cls: "btn ghost chip", textContent: r.label, ariaPressed: String(r.action === action), onclick: () => runRewrite(ctx, r.action, tone) } as any)));
+  if (action === "change-tone") {
+    const sel = el("select", { cls: "btn", ariaLabel: "Tone" } as any, ...TOOLBAR_TONES.map((t) => el("option", { value: t, textContent: t[0].toUpperCase() + t.slice(1), selected: t === tone })));
+    sel.onchange = () => runRewrite(ctx, "change-tone", sel.value);
+    chips.append(sel);
+  }
+  body.prepend(chips);
+  const r = await api("POST", "/api/write/rewrite", { text: ctx.text.slice(0, 30_000), action, ...(action === "change-tone" ? { tone } : {}) });
+  if (!panel || !body.isConnected) return;
+  if (!r.ok) { fail(body, r.error); body.prepend(chips); return; }
   const d = r.data as { text: string; changes?: string[]; meaningChanged?: boolean; meaningNote?: string };
-  body.replaceChildren(
+  body.replaceChildren(chips,
     el("p", { textContent: d.text, style: "margin:0;white-space:pre-wrap" } as any),
     ...(d.meaningChanged ? [el("p", { cls: "err", textContent: `Check this: ${d.meaningNote ?? "the meaning may have changed."}` })] : []),
     ...(d.changes?.length ? [el("ul", { style: "margin:8px 0 0;padding-left:18px;color:#a8aeb6;font-size:12px" } as any, ...d.changes.map((c) => el("li", { textContent: c })))] : []),
     el("div", { cls: "row" }, copyBtn(d.text), ...(ctx.editable ? [el("button", { cls: "btn primary", textContent: "Replace selection", onclick: () => { if (!replaceSelection(ctx, d.text)) fail(body, "Couldn’t replace here — use Copy instead."); else closePanel(); } })] : [])),
   );
+}
+
+/**
+ * Translates the page's main readable text and shows it in a side panel. The page itself is left unchanged.
+ * Only visible text is sent (innerText), capped at 12,000 characters.
+ */
+async function translatePage() {
+  offer?.remove(); offer = null;
+  const src = (document.querySelector("main, article, [role=main]") as HTMLElement | null) ?? document.body;
+  const text = src.innerText.replace(/\n{3,}/g, "\n\n").trim().slice(0, 12_000);
+  const rect = new DOMRect(window.innerWidth - 376, 8, 0, 0);
+  const body = openPanel("Translate page", rect);
+  if (!text) return fail(body, "There’s no readable text on this page.");
+  const r = await api("POST", "/api/translate", { text, source: "auto", target: cfg!.targetLanguage, style: translateStyle, explainPhrases: false });
+  if (!r.ok) return fail(body, r.error);
+  const d = r.data as { detectedSource: string; translation: string; uncertain: { phrase: string; note: string }[] };
+  const orig = el("div", { cls: "item", hidden: !showOriginal, style: "white-space:pre-wrap;color:#a8aeb6" } as any, text);
+  const toggle = el("button", { cls: "btn ghost", textContent: showOriginal ? "Hide original" : "Show original", onclick: () => { orig.hidden = !orig.hidden; toggle.textContent = orig.hidden ? "Show original" : "Hide original"; } } as any);
+  body.replaceChildren(
+    el("div", { cls: "muted", textContent: `${langLabel(d.detectedSource)} → ${langLabel(cfg!.targetLanguage)}${text.length >= 12_000 ? " · first part of the page" : ""}` }),
+    el("div", { cls: "row", style: "margin:6px 0 10px" } as any, copyBtn(d.translation), toggle),
+    el("p", { textContent: d.translation, style: "margin:0 0 10px;white-space:pre-wrap" } as any),
+    ...(d.uncertain.length ? [el("div", { cls: "item" }, el("div", { cls: "muted", textContent: "May be uncertain" }), ...d.uncertain.map((u) => el("div", {}, el("b", { textContent: u.phrase }), ` — ${u.note}`)))] : []),
+    orig,
+  );
+  panel!.style.maxHeight = "min(80vh, 640px)";
+}
+
+/** Auto-translate (opt-in in Sentrix settings): offer, never translate without a click. */
+function maybeOfferTranslation() {
+  const pageLang = document.documentElement.lang || "";
+  if (!shouldOfferTranslation(pageLang, cfg!.targetLanguage) || sessionStorage.getItem("sentrix.offer.dismissed")) return;
+  const dismiss = () => { offer?.remove(); offer = null; try { sessionStorage.setItem("sentrix.offer.dismissed", "1"); } catch { /* storage blocked */ } };
+  offer = el("div", { cls: "offer", role: "region", ariaLabel: "Sentrix translation offer" } as any,
+    el("span", { cls: "brand", style: "width:16px;height:16px;border-radius:999px;background:radial-gradient(circle at 35% 30%,#d01418,#8b0000 60%,#2a0000)" } as any),
+    el("span", { textContent: `This page is in ${langLabel(pageLang)}.` }),
+    el("button", { cls: "btn primary", textContent: `Translate to ${langLabel(cfg!.targetLanguage)}`, onclick: translatePage }),
+    el("button", { cls: "x", textContent: "×", ariaLabel: "Not now", onclick: dismiss } as any));
+  root.append(offer);
 }
 
 /** Checks text with offline rules first, then AI. `target` enables Apply for editable selections/fields. */
@@ -249,6 +308,7 @@ function updateDot() {
 
 // ---------- Boot ----------
 async function boot() {
+  let autoOffer = false;
   if (window.top !== window && location.href === "about:blank") return;
   if (isExcludedUrl(location.href)) return; // secure testing site: do nothing at all
   const status = await chrome.runtime.sendMessage({ type: "site-status", url: location.href }).catch(() => null) as { excluded: boolean; disabled: boolean; paired: boolean } | null;
@@ -262,11 +322,15 @@ async function boot() {
       if (isSiteDisabled(h, s.data.write?.disabledSites ?? []) || !s.data.write?.enabled) cfg.writeEnabled = false;
       if (isSiteDisabled(h, s.data.translate?.disabledSites ?? [])) cfg.translateEnabled = false;
       if (!cfg.targetLanguage) cfg.targetLanguage = s.data.translate?.targetLanguage ?? "";
+      showOriginal = s.data.translate?.showOriginal ?? true;
+      translateStyle = s.data.translate?.style ?? "natural";
+      autoOffer = !!s.data.translate?.autoTranslate && cfg.translateEnabled;
     }
   }
   cfg.targetLanguage ||= "en";
   if (!cfg.writeEnabled && !cfg.translateEnabled) return;
   mount();
+  if (autoOffer) maybeOfferTranslation();
 
   document.addEventListener("mouseup", (e) => {
     if ((e.target as Element | null)?.closest?.("[data-sentrix]")) return;
@@ -279,7 +343,10 @@ async function boot() {
   window.addEventListener("resize", updateDot);
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type !== "context-action") return;
-    const ctx = currentSelection() ?? { text: String(msg.text), rect: new DOMRect(window.innerWidth / 2 - 180, 80, 0, 0), field: null, range: null, editable: false };
+    if (msg.action === "translate-page") { if (cfg!.translateEnabled) translatePage(); return; }
+    const sel = currentSelection();
+    if (!sel && !msg.text) return; // keyboard shortcut with nothing selected
+    const ctx = sel ?? { text: String(msg.text), rect: new DOMRect(window.innerWidth / 2 - 180, 80, 0, 0), field: null, range: null, editable: false };
     if (msg.action === "translate") runTranslate(ctx);
     else if (msg.action === "check") runCheck(ctx.text, ctx.rect, ctx.editable ? { ctx } : null);
     else if (msg.action === "improve") runImprove(ctx);

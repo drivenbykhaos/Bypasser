@@ -29,6 +29,11 @@ const manifest = {
   host_permissions: ["http://127.0.0.1/*", "http://localhost/*"],
   optional_host_permissions: ["https://*/*"],
   content_scripts: [{ matches: ["http://*/*", "https://*/*"], exclude_matches: exclude, js: ["content.js"], run_at: "document_idle", all_frames: false }],
+  commands: {
+    "translate-selection": { suggested_key: { default: "Alt+Shift+T" }, description: "Translate selected text" },
+    "check-selection": { suggested_key: { default: "Alt+Shift+W" }, description: "Check writing in the selection" },
+    "translate-page": { suggested_key: { default: "Alt+Shift+P" }, description: "Translate this page" },
+  },
   content_security_policy: { extension_pages: "script-src 'self'; object-src 'none'; base-uri 'none'" },
 };
 fs.writeFileSync(out + "manifest.json", JSON.stringify(manifest, null, 2));

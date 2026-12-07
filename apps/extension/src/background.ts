@@ -52,10 +52,19 @@ chrome.runtime.onInstalled.addListener(() => {
     chrome.contextMenus.create({ id: "sx-translate", title: "Translate with Sentrix", contexts: ["selection"] });
     chrome.contextMenus.create({ id: "sx-check", title: "Check writing with Sentrix", contexts: ["selection"] });
     chrome.contextMenus.create({ id: "sx-improve", title: "Improve clarity with Sentrix", contexts: ["selection"] });
+    chrome.contextMenus.create({ id: "sx-translate-page", title: "Translate this page with Sentrix", contexts: ["page"] });
   });
   chrome.runtime.openOptionsPage();
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!tab?.id || !tab.url || isExcludedUrl(tab.url)) return;
   chrome.tabs.sendMessage(tab.id, { type: "context-action", action: String(info.menuItemId).replace("sx-", ""), text: info.selectionText ?? "" }).catch(() => undefined);
+});
+
+// Keyboard shortcuts (chrome://extensions/shortcuts lets the user change them).
+chrome.commands.onCommand.addListener(async (command) => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id || !tab.url || isExcludedUrl(tab.url)) return;
+  const action = ({ "translate-selection": "translate", "check-selection": "check", "translate-page": "translate-page" } as Record<string, string>)[command];
+  if (action) chrome.tabs.sendMessage(tab.id, { type: "context-action", action, text: "" }).catch(() => undefined);
 });
