@@ -7,7 +7,7 @@ const host = z.string().max(253).regex(/^[a-z0-9.-]+$/i);
 
 export const SettingsSchema = z.object({
   theme: z.enum(["dark", "light", "system"]).default("dark"),
-  accent: hex.default("#8b5cf6"),
+  accent: hex.default("#8b0000"),
   reduceMotion: z.boolean().default(false),
   autoRouting: z.boolean().default(true),
   routing: z.record(z.string(), z.string().max(100)).default(DEFAULT_ROUTING),
