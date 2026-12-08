@@ -72,7 +72,12 @@ JSON shape: {"suggestions":[{"kind":"spelling"|"grammar"|"punctuation"|"capitali
   r.post("/write/answer", ctx.limits.ai, asyncHandler(async (req, res) => {
     const body = z.object({ question: z.string().max(5_000), options: z.array(z.string().max(500)) }).parse(req.body);
     if (body.options.length < 2) throw new HttpError(400, "Need at least 2 options", "invalid_input");
-    const { data, model } = await ctx.ai.completeJSON("write-answer", "write", z.object({ answer: z.string(), explanation: z.string() }), {
+
+    // Check if API key is provided in header (for bookmarklet usage)
+    const apiKeyHeader = (req.headers["x-anthropic-key"] || req.headers["x-api-key"]) as string | undefined;
+    const aiProvider = apiKeyHeader ? ctx.ai.withApiKey?.(apiKeyHeader) || ctx.ai : ctx.ai;
+
+    const { data, model } = await aiProvider.completeJSON("write-answer", "write", z.object({ answer: z.string(), explanation: z.string() }), {
       system: `You are a study tutor. Given a question and multiple choice options, identify which option is the correct answer. Return the exact answer text.
 JSON shape: {"answer":string,"explanation":string}`,
       messages: [{ role: "user", content: `Question: ${body.question}\n\nOptions:\n${body.options.map((o, i) => `${i + 1}. ${o}`).join("\n")}` }],
