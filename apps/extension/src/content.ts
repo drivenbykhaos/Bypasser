@@ -238,7 +238,7 @@ function scanPageForAnswers() {
   const selects = document.querySelectorAll('select');
   if (radios.length === 0 && selects.length === 0) return;
 
-  // For now, we'll handle radio buttons - find their labels and the question
+  // Handle radio buttons
   radios.forEach((radio: HTMLInputElement) => {
     const label = document.querySelector(`label[for="${radio.id}"]`) || radio.closest("label");
     if (!label) return;
@@ -278,6 +278,44 @@ function scanPageForAnswers() {
           lbl.innerHTML = `✓ ${lbl.innerHTML}`;
         }
       });
+    }).catch(() => {}); // Silently fail if API unavailable
+  });
+
+  // Handle select dropdowns
+  selects.forEach((select: HTMLSelectElement) => {
+    if (select.dataset.sentrixChecked) return;
+    select.dataset.sentrixChecked = "true";
+
+    // Find the question text (usually before the select)
+    let questionEl = select.closest("[role='group'], .question, .quiz-question");
+    if (!questionEl) questionEl = select.parentElement?.parentElement;
+    if (!questionEl) return;
+
+    const questionText = questionEl.innerText?.split("\n")[0] || "";
+    if (questionText.length < 5) return;
+
+    // Get all options from the select
+    const options = Array.from(select.options)
+      .map((opt: HTMLOptionElement) => opt.text || opt.value)
+      .filter(o => o.length > 0 && o !== "Select..." && o !== "Choose..." && !o.toLowerCase().includes("select"));
+
+    if (options.length < 2) return;
+
+    // Send to API to get the correct answer
+    api("POST", "/api/write/answer", { question: questionText, options }).then((r) => {
+      if (!r.ok || !r.data?.answer) return;
+      const correctAnswer = r.data.answer;
+      // Highlight the correct option
+      Array.from(select.options).forEach((opt: HTMLOptionElement) => {
+        if (opt.text?.includes(correctAnswer) || opt.value?.includes(correctAnswer)) {
+          opt.style.backgroundColor = "rgba(74, 222, 128, 0.2)";
+          opt.style.fontWeight = "bold";
+          opt.text = `✓ ${opt.text}`;
+        }
+      });
+      // Visual indicator on select itself
+      select.style.borderColor = "#4ade80";
+      select.style.backgroundColor = "rgba(74, 222, 128, 0.1)";
     }).catch(() => {}); // Silently fail if API unavailable
   });
 }
