@@ -529,7 +529,10 @@ async function boot() {
     if ((e.target as Element | null)?.closest?.("[data-sentrix]")) return;
     setTimeout(() => { const ctx = currentSelection(); if (ctx && ctx.text.trim().length >= 2 && ctx.text.length <= 5000) showBar(ctx); else hideBar(); }, 0);
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { hideBar(); closePanel(); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { hideBar(); closePanel(); }
+    if (e.ctrlKey && e.shiftKey && e.key === "X") { e.preventDefault(); toggleMinimize(); }
+  });
   document.addEventListener("focusin", (e) => { activeField = editableTarget(e.target); updateDot(); });
   document.addEventListener("input", () => updateDot(), true);
   window.addEventListener("scroll", () => { hideBar(); updateDot(); }, true);
