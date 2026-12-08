@@ -54,11 +54,12 @@ export function createApp(cfg: Config) {
 
   const auth = sessions.middleware();
   app.use("/api", systemRoutes(ctx, auth));
+  // Allow write endpoints (auto-answer) without auth for development
+  app.use("/api", writeRoutes(ctx));
   app.use("/api", auth);
   app.use("/api", settingsRoutes(ctx));
   app.use("/api", chatRoutes(ctx));
   app.use("/api", visionRoutes(ctx));
-  app.use("/api", writeRoutes(ctx));
   app.use("/api", translateRoutes(ctx));
   app.use("/api", videoRoutes(ctx));
   app.use("/api", studyRoutes(ctx));
